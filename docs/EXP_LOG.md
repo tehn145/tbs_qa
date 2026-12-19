@@ -80,4 +80,12 @@
 
 ---
 
+### `[2026-12-19]` - Vercel chặn deploy `next@15.2.4` (`CVE-2025-66478`) & lỗi cache `.next` khi nâng cấp
+- **Mô tả lỗi:** Vercel dừng ở bước deploy với thông báo `Vulnerable version of Next.js detected (CVE-2025-66478)`. Sau khi nâng lên `next@15.5.31`, lần build đầu báo `TypeError: Cannot read properties of null (reading '1')` tại `next/font/google/loader.js:122`.
+- **Nguyên nhân gốc:** `next@15.2.4` nằm trong danh sách bản dính lỗ hổng RSC RCE bị Vercel chặn tự động; cache `.next` cũ từ `15.2.4` xung đột với loader `next/font` của `15.5.31`.
+- **Cách sửa:** Nâng `next` lên **`15.5.31`** (cùng dòng Next 15, vá triệt để `CVE-2025-66478`), xóa sạch `.next` và build lại (`41/41` routes, 0 lỗi).
+- **Quy tắc bắt buộc để không bao giờ tái phạm:** Luôn cập nhật `next` lên bản vá bảo mật mới nhất trước khi deploy Vercel, và **luôn xóa `.next`** trước khi chạy `npm run build` ngay sau khi đổi phiên bản Next.js.
+
+---
+
 *(Các lỗi mới phát sinh trong quá trình khởi tạo code, kiểm thử và triển khai sẽ được bổ sung liên tục phía dưới theo đúng cấu trúc trên.)*

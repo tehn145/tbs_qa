@@ -137,6 +137,10 @@
 - `npm run typecheck`: **PASS** (0 lỗi).
 - `npm run build`: **PASS** (`41/41` routes compiled, 0 lỗi).
 - Live UI Verification trên `http://localhost:3000` (`/` và `/login`): **PASS** (`Be Vietnam Pro` `.woff2` HTTP `200`, tiêu đề tiếng Việt sắc nét đồng đều, `admin-profile.jpg` / `deputy-director-white.jpg` / `tbs-logo.png` HTTP `200`, 0 console error, 0 lỗi 404).
+- **Nâng cấp bảo mật Vercel (`CVE-2025-66478`):** Nâng `next` từ `15.2.4` → **`15.5.31`** (cùng `package-lock.json`), xóa cache `.next` và kiểm tra lại:
+  - `npm run typecheck`: **PASS** (0 lỗi).
+  - `npm test`: **PASS** (`6/6` tests).
+  - `npm run build`: **PASS** (`41/41` routes compiled, 0 lỗi).
 
 ---
 
