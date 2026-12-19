@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-tbs-green: #008744;
+  --color-tbs-green-hover: #15803d;
+  --color-tbs-green-soft: #ecfdf5;
+  --color-tbs-green-ink: #065f46;
+  --color-tbs-orange: #ea580c;
+  --color-tbs-amber: #f59e0b;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: var(--font-display-vn), "Be Vietnam Pro", system-ui, sans-serif;
+  --font-mono: var(--font-fira), "Fira Code", monospace;
+}
+
+:root {
+  --tbs-primary: #008744;
+  --tbs-primary-hover: #15803d;
+  --tbs-primary-soft: #ecfdf5;
+  --tbs-accent: #ea580c;
+  --tbs-warning: #f59e0b;
+  --tbs-surface: #f8fafc;
+  --tbs-card: #ffffff;
+  --tbs-border: #e2e8f0;
+  --tbs-ink: #0f172a;
+  --tbs-muted: #475569;
+}
+
+html,
+body {
+  background-color: var(--tbs-surface);
+  color: var(--tbs-ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display-vn), "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth enterprise scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Touch target minimum helper for workshop tablet/mobile */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Apple iPhone-style slow 10s handwritten Welcome stroke animation */
+@keyframes iphoneHelloDraw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.35;
+  }
+  6% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes iphoneSweep10s {
+  0% {
+    transform: translateX(-160%) skewX(-20deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(460%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes welcomeProgress10s {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.welcome-stroke-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: iphoneHelloDraw 10s cubic-bezier(0.35, 0.05, 0.25, 1) forwards;
+}
+
+.light-sweep-bar {
+  animation: iphoneSweep10s 10s ease-in-out forwards;
+}
+
+.welcome-progress-bar {
+  animation: welcomeProgress10s 10s linear forwards;
+}
+
+.fade-up-1 {
+  animation: fadeSlideUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.fade-up-2 {
+  animation: fadeSlideUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+}
+
+.fade-up-3 {
+  animation: fadeSlideUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both;
+}
+
+/* Print / PDF A4 Layout */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  aside,
+  header,
+  .no-print,
+  nav {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

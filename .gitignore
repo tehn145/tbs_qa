@@ -1,0 +1,19 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+data/tbs-qms-local.json
+data/tbs-qms-local-v2.json
+data/uploads
+*.xlsx
+danh sách tài khoản cấp phát.txt
+hình sếp.jpg
+logo-tap-doan-tbs-group.png
+Professional ID Portrait of a Young Man.png
+stitch_tbs_qms_gi_y_m_u/
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

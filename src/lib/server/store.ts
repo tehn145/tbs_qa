@@ -1,0 +1,161 @@
+import fs from "fs";
+import path from "path";
+import { createSeedState, type QmsDatabaseState } from "./seed-data";
+import type { ActorSnapshot, AuditLogEntry, QcInspection, SmartAlert } from "@/types/qms";
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_FILE = path.join(DATA_DIR, "tbs-qms-local-v2.json");
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __tbsQmsMemoryStoreV2: QmsDatabaseState | undefined;
+}
+
+export function getDataBackendMode(): "supabase" | "local" {
+  const override = process.env.QMS_DATA_MODE;
+  if (override === "local") return "local";
+  if (process.env.DATABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    return "supabase";
+  }
+  return "local";
+}
+
+export function readStore(): QmsDatabaseState {
+  if (globalThis.__tbsQmsMemoryStoreV2 && globalThis.__tbsQmsMemoryStoreV2.version === 2) {
+    return globalThis.__tbsQmsMemoryStoreV2;
+  }
+
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, "utf8");
+      const parsed = JSON.parse(raw) as QmsDatabaseState;
+      if (parsed && parsed.version === 2 && Array.isArray(parsed.capItems) && Array.isArray(parsed.labTests)) {
+        globalThis.__tbsQmsMemoryStoreV2 = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // Readonly FS fallback
+  }
+
+  const seed = createSeedState();
+  globalThis.__tbsQmsMemoryStoreV2 = seed;
+  persistStore(seed);
+  return seed;
+}
+
+export function persistStore(state: QmsDatabaseState): void {
+  globalThis.__tbsQmsMemoryStoreV2 = state;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), "utf8");
+  } catch {
+    // Graceful no-op on serverless read-only filesystem
+  }
+}
+
+export function appendAuditLog(
+  state: QmsDatabaseState,
+  entry: Omit<AuditLogEntry, "id" | "createdAt">
+): void {
+  state.auditLogs.unshift({
+    ...entry,
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: new Date().toISOString(),
+  });
+  if (state.auditLogs.length > 800) {
+    state.auditLogs = state.auditLogs.slice(0, 800);
+  }
+}
+
+export function evaluateSmartAlertsForQc(state: QmsDatabaseState, record: QcInspection): void {
+  const ws = state.workshops.find((w) => w.id === record.workshopId);
+  const ln = state.lines.find((l) => l.id === record.lineId);
+
+  if (ws && record.checkedQty >= 10 && record.rftPct < ws.rftWarningPct) {
+    const alert: SmartAlert = {
+      id: `al_${Date.now()}_rft`,
+      alertType: "KPI_BREACH",
+      severity: record.rftPct < ws.rftWarningPct - 3 ? "CRITICAL" : "WARNING",
+      workshopId: ws.id,
+      lineId: record.lineId,
+      stageId: record.stageId,
+      message: `Vượt KPI chuỗi: ${ws.name} / ${ln?.name ?? ""} có RFT ${record.rftPct}% (Mục tiêu ≥ ${ws.rftTargetPct}%, tỉ lệ lỗi ≤ ${ws.defectTargetPct}%) ở phiếu ${record.docNo}.`,
+      isResolved: false,
+      createdAt: new Date().toISOString(),
+    };
+    state.smartAlerts.unshift(alert);
+  }
+
+  const recentSameStage = state.qcInspections
+    .filter((q) => !q.isDeleted && q.workshopId === record.workshopId && q.stageId === record.stageId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3);
+
+  if (recentSameStage.length === 3) {
+    for (const def of record.defects) {
+      const repeatedInAll3 = recentSameStage.every((q) =>
+        q.defects.some((d) => d.defectCodeId === def.defectCodeId && d.qty > 0)
+      );
+      if (repeatedInAll3) {
+        const existsRecent = state.smartAlerts.some(
+          (a) =>
+            !a.isResolved &&
+            a.alertType === "REPEAT_DEFECT_3X" &&
+            a.stageId === record.stageId &&
+            a.defectCodeId === def.defectCodeId
+        );
+        if (!existsRecent) {
+          state.smartAlerts.unshift({
+            id: `al_${Date.now()}_rep_${def.code}`,
+            alertType: "REPEAT_DEFECT_3X",
+            severity: "WARNING",
+            workshopId: record.workshopId,
+            lineId: record.lineId,
+            stageId: record.stageId,
+            defectCodeId: def.defectCodeId,
+            message: `Lỗi lặp 3 lần liên tiếp: [${def.code}] ${def.name} tại ${ws?.name ?? ""} / ${ln?.name ?? ""}.`,
+            isResolved: false,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+    }
+  }
+}
+
+export function nextDocNo(prefix: "QC" | "QA" | "CFA" | "CAP" | "LAB", ymd: string, existingDocs: { docNo?: string; capNo?: string; reportNo?: string }[]): string {
+  const cleanDate = ymd.replace(/-/g, "");
+  const head = `${prefix}-${cleanDate}-`;
+  let maxSeq = 0;
+  for (const d of existingDocs) {
+    const val = d.docNo || d.capNo || d.reportNo || "";
+    if (val.startsWith(head)) {
+      const num = parseInt(val.slice(head.length), 10);
+      if (!Number.isNaN(num) && num > maxSeq) maxSeq = num;
+    }
+  }
+  return `${head}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export function recordEditDiff(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  actor: ActorSnapshot,
+  reason: string
+) {
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  for (const key of Object.keys(after)) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      changes[key] = { before: before[key], after: after[key] };
+    }
+  }
+  return {
+    at: new Date().toISOString(),
+    by: actor,
+    reason,
+    changes,
+  };
+}

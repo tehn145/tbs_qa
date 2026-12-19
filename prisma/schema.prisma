@@ -1,0 +1,369 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  QC
+  FACTORY_MANAGER
+  DIRECTOR
+}
+
+enum DefectSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum InspectionType {
+  INLINE
+  ENDLINE
+}
+
+enum SampleRound {
+  PROTO
+  SMS
+  FIT
+  CONFIRM
+  PP
+  OTHER
+}
+
+enum CfaMethod {
+  AQL
+  FULL_100
+}
+
+enum CfaOrderType {
+  NORMAL
+  SPECIAL_DOUBLE
+}
+
+enum CfaResult {
+  PASS
+  FAIL
+}
+
+enum ClaimStatus {
+  OPEN
+  INVESTIGATING
+  CAPA_PENDING
+  CLOSED
+}
+
+enum AlertType {
+  RFT_DROP
+  REPEAT_DEFECT_3X
+  CFA_FAIL
+  SUSPICIOUS_EDIT
+}
+
+enum AlertSeverity {
+  WARNING
+  CRITICAL
+}
+
+model User {
+  id           String         @id @default(cuid())
+  employeeCode String         @unique @map("employee_code")
+  fullName     String         @map("full_name")
+  email        String         @unique
+  passwordHash String         @map("password_hash")
+  role         UserRole
+  isActive     Boolean        @default(true) @map("is_active")
+  avatarUrl    String?        @map("avatar_url")
+  lastLoginAt  DateTime?      @map("last_login_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  workshops    UserWorkshop[]
+  qcRecords    QcInspection[] @relation("QcCreator")
+  cfaRecords   CfaInspection[] @relation("CfaCreator")
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Workshop {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  sortOrder     Int      @default(0) @map("sort_order")
+  rftTargetPct  Float    @default(95.0) @map("rft_target_pct")
+  rftWarningPct Float    @default(90.0) @map("rft_warning_pct")
+  isActive      Boolean  @default(true) @map("is_active")
+
+  users         UserWorkshop[]
+  lines         Line[]
+  stages        Stage[]
+  qcInspections QcInspection[]
+  cfaInspections CfaInspection[]
+  claims        QualityClaim[]
+
+  @@map("workshops")
+}
+
+model UserWorkshop {
+  userId     String   @map("user_id")
+  workshopId String   @map("workshop_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workshop   Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+
+  @@id([userId, workshopId])
+  @@map("user_workshops")
+}
+
+model Line {
+  id         String   @id @default(cuid())
+  workshopId String   @map("workshop_id")
+  code       String   @unique
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+
+  workshop       Workshop        @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  qcInspections  QcInspection[]
+  cfaInspections CfaInspection[]
+
+  @@map("lines")
+}
+
+model Stage {
+  id         String   @id @default(cuid())
+  workshopId String   @map("workshop_id")
+  code       String   @unique
+  name       String
+  sortOrder  Int      @default(0) @map("sort_order")
+  isActive   Boolean  @default(true) @map("is_active")
+
+  workshop       Workshop             @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  qcInspections  QcInspection[]
+  criticalPoints StyleCriticalPoint[]
+
+  @@map("stages")
+}
+
+model DefectCategory {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  name      String
+  sortOrder Int          @default(0) @map("sort_order")
+  defects   DefectCode[]
+
+  @@map("defect_categories")
+}
+
+model DefectCode {
+  id                    String         @id @default(cuid())
+  categoryId            String         @map("category_id")
+  code                  String         @unique
+  name                  String
+  defaultSeverity       DefectSeverity @map("default_severity")
+  applicableWorkshopIds Json           @default("[]") @map("applicable_workshop_ids")
+  isActive              Boolean        @default(true) @map("is_active")
+
+  category DefectCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@map("defect_codes")
+}
+
+model StyleCriticalPoint {
+  id           String      @id @default(cuid())
+  styleCode    String      @map("style_code")
+  stageId      String      @map("stage_id")
+  sampleRound  SampleRound @default(SMS) @map("sample_round")
+  title        String
+  description  String
+  checkMethod  String      @default("") @map("check_method")
+  okPhotoUrl   String?     @map("ok_photo_url")
+  ngPhotoUrl   String?     @map("ng_photo_url")
+  isActive     Boolean     @default(true) @map("is_active")
+  createdBy    String      @map("created_by")
+  createdBySnap Json       @map("created_by_snapshot")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedBy    String?     @map("updated_by")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  editHistory  Json        @default("[]") @map("edit_history")
+
+  stage Stage @relation(fields: [stageId], references: [id])
+
+  @@index([styleCode])
+  @@map("style_critical_points")
+}
+
+model QcInspection {
+  id              String         @id @default(cuid())
+  docNo           String         @unique @map("doc_no")
+  clientUuid      String         @unique @map("client_uuid")
+  inspectionDate  String         @map("inspection_date")
+  inspectionType  InspectionType @default(INLINE) @map("inspection_type")
+  workshopId      String         @map("workshop_id")
+  lineId          String         @map("line_id")
+  stageId         String         @map("stage_id")
+  soNumber        String         @map("so_number")
+  styleCode       String         @map("style_code")
+  sampleRound     SampleRound    @default(SMS) @map("sample_round")
+  workHourSlot    String         @map("work_hour_slot")
+  checkedQty      Int            @map("checked_qty")
+  passedQty       Int            @map("passed_qty")
+  defectiveQty    Int            @map("defective_qty")
+  totalDefects    Int            @map("total_defects")
+  criticalCount   Int            @default(0) @map("critical_count")
+  majorCount      Int            @default(0) @map("major_count")
+  minorCount      Int            @default(0) @map("minor_count")
+  rftPct          Float          @map("rft_pct")
+  notes           String         @default("")
+  defectsJson     Json           @default("[]") @map("defects_json")
+  photosJson      Json           @default("[]") @map("photos_json")
+  createdBy       String         @map("created_by")
+  createdBySnap   Json           @map("created_by_snapshot")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedBy       String?        @map("updated_by")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  editHistory     Json           @default("[]") @map("edit_history")
+  isSuspiciousEdit Boolean       @default(false) @map("is_suspicious_edit")
+  isDeleted       Boolean        @default(false) @map("is_deleted")
+
+  creator  User     @relation("QcCreator", fields: [createdBy], references: [id])
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+  line     Line     @relation(fields: [lineId], references: [id])
+  stage    Stage    @relation(fields: [stageId], references: [id])
+
+  @@index([inspectionDate, workshopId])
+  @@index([styleCode])
+  @@index([soNumber])
+  @@map("qc_inspections")
+}
+
+model CfaInspection {
+  id                   String       @id @default(cuid())
+  docNo                String       @unique @map("doc_no")
+  clientUuid           String       @unique @map("client_uuid")
+  inspectionDate       String       @map("inspection_date")
+  poNumber             String       @map("po_number")
+  soNumber             String       @default("") @map("so_number")
+  styleCode            String       @map("style_code")
+  customerName         String       @default("Export Buyer") @map("customer_name")
+  workshopId           String       @map("workshop_id")
+  lineId               String       @map("line_id")
+  lotSize              Int          @map("lot_size")
+  inspectionMethod     CfaMethod    @default(AQL) @map("inspection_method")
+  orderType            CfaOrderType @default(NORMAL) @map("order_type")
+  aqlMajor             Float        @default(2.5) @map("aql_major")
+  aqlMinor             Float        @default(4.0) @map("aql_minor")
+  codeLetter           String       @map("code_letter")
+  sampleSize           Int          @map("sample_size")
+  criticalAc           Int          @default(0) @map("critical_ac")
+  criticalRe           Int          @default(1) @map("critical_re")
+  majorAc              Int          @map("major_ac")
+  majorRe              Int          @map("major_re")
+  minorAc              Int          @map("minor_ac")
+  minorRe              Int          @map("minor_re")
+  actualCheckedQty     Int          @map("actual_checked_qty")
+  criticalCount        Int          @default(0) @map("critical_count")
+  majorCount           Int          @default(0) @map("major_count")
+  minorCount           Int          @default(0) @map("minor_count")
+  result               CfaResult
+  notes                String       @default("")
+  defectsJson          Json         @default("[]") @map("defects_json")
+  photosJson           Json         @default("[]") @map("photos_json")
+  createdBy            String       @map("created_by")
+  createdBySnap        Json         @map("created_by_snapshot")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedBy            String?      @map("updated_by")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+  editHistory          Json         @default("[]") @map("edit_history")
+  isSuspiciousEdit     Boolean      @default(false) @map("is_suspicious_edit")
+  isDeleted            Boolean      @default(false) @map("is_deleted")
+
+  creator  User     @relation("CfaCreator", fields: [createdBy], references: [id])
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+  line     Line     @relation(fields: [lineId], references: [id])
+
+  @@index([inspectionDate, workshopId])
+  @@index([poNumber])
+  @@index([styleCode])
+  @@map("cfa_inspections")
+}
+
+model QualityClaim {
+  id                    String      @id @default(cuid())
+  claimNo               String      @unique @map("claim_no")
+  claimYear             Int         @map("claim_year")
+  poNumber              String      @map("po_number")
+  styleCode             String      @map("style_code")
+  customerName          String      @map("customer_name")
+  responsibleWorkshopId String      @map("responsible_workshop_id")
+  defectSummary         String      @map("defect_summary")
+  amountUsd             Float       @map("amount_usd")
+  exchangeRateVnd       Float       @map("exchange_rate_vnd")
+  amountVnd             Float       @map("amount_vnd")
+  status                ClaimStatus @default(OPEN)
+  rootCause4m1e         String      @default("") @map("root_cause_4m1e")
+  capaAction            String      @default("") @map("capa_action")
+  dueDate               String?     @map("due_date")
+  createdBy             String      @map("created_by")
+  createdBySnap         Json        @map("created_by_snapshot")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedBy             String?     @map("updated_by")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+  editHistory           Json        @default("[]") @map("edit_history")
+
+  workshop Workshop @relation(fields: [responsibleWorkshopId], references: [id])
+
+  @@index([claimYear])
+  @@index([poNumber])
+  @@index([styleCode])
+  @@map("quality_claims")
+}
+
+model SmartAlert {
+  id           String        @id @default(cuid())
+  alertType    AlertType     @map("alert_type")
+  severity     AlertSeverity
+  workshopId   String?       @map("workshop_id")
+  lineId       String?       @map("line_id")
+  stageId      String?       @map("stage_id")
+  defectCodeId String?       @map("defect_code_id")
+  message      String
+  isResolved   Boolean       @default(false) @map("is_resolved")
+  resolvedBy   String?       @map("resolved_by")
+  resolvedAt   DateTime?     @map("resolved_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  @@index([isResolved, createdAt])
+  @@map("smart_alerts")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  action     String
+  actorId    String   @map("actor_id")
+  actorName  String   @map("actor_name")
+  actorRole  String   @map("actor_role")
+  beforeData Json?    @map("before_data")
+  afterData  Json?    @map("after_data")
+  reason     String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}

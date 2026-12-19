@@ -1,0 +1,108 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { appendAuditLog, persistStore, readStore, recordEditDiff } from "@/lib/server/store";
+
+const PatchQcSchema = z.object({
+  passedQty: z.number().int().min(0).optional(),
+  defectiveQty: z.number().int().min(0).optional(),
+  notes: z.string().optional(),
+  reason: z.string().min(3, "Bắt buộc nhập lý do chỉnh sửa (tối thiểu 3 ký tự)"),
+});
+
+export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
+  const session = await getSessionFromCookies();
+  if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const { id } = await context.params;
+  const state = readStore();
+  const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
+  if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QC" }, { status: 404 });
+  return NextResponse.json({ record });
+}
+
+export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
+  const session = await getSessionFromCookies();
+  if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (session.role === "DIRECTOR" || session.role === "CLAIMS_MANAGER") {
+    return NextResponse.json({ error: "Không có quyền chỉnh sửa báo cáo QA." }, { status: 403 });
+  }
+
+  const { id } = await context.params;
+  const body = await req.json();
+  const parsed = PatchQcSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Dữ liệu sửa không hợp lệ." }, { status: 400 });
+  }
+
+  const state = readStore();
+  const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
+  if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QC" }, { status: 404 });
+
+  if ((session.role === "QA" || session.role === "QA_LAB") && record.createdBy !== session.userId) {
+    return NextResponse.json({ error: "Nhân viên QA chỉ được sửa báo cáo do chính mình tạo." }, { status: 403 });
+  }
+
+  const before = {
+    passedQty: record.passedQty,
+    defectiveQty: record.defectiveQty,
+    rftPct: record.rftPct,
+    notes: record.notes,
+  };
+
+  const nextPassed = parsed.data.passedQty ?? record.passedQty;
+  const nextDef = parsed.data.defectiveQty ?? record.defectiveQty;
+  const nextChecked = Math.max(1, nextPassed + nextDef);
+  const nextRft = Number(((nextPassed / nextChecked) * 100).toFixed(1));
+  const nextNotes = parsed.data.notes ?? record.notes;
+
+  const actor = toActorSnapshot(session);
+  const diff = recordEditDiff(
+    before,
+    { passedQty: nextPassed, defectiveQty: nextDef, rftPct: nextRft, notes: nextNotes },
+    actor,
+    parsed.data.reason
+  );
+
+  // Flag suspicious edit if edited > 2h after creation OR defectiveQty reduced OR edited >= 2 times
+  const ageHours = (Date.now() - new Date(record.createdAt).getTime()) / 3600000;
+  const reducedDefects = nextDef < record.defectiveQty;
+  const isSuspicious = record.isSuspiciousEdit || ageHours > 2 || reducedDefects || record.editHistory.length >= 1;
+
+  record.passedQty = nextPassed;
+  record.defectiveQty = nextDef;
+  record.checkedQty = nextChecked;
+  record.rftPct = nextRft;
+  record.notes = nextNotes;
+  record.updatedBy = session.userId;
+  record.updatedAt = new Date().toISOString();
+  record.editHistory.push(diff);
+  record.isSuspiciousEdit = isSuspicious;
+
+  if (isSuspicious && reducedDefects) {
+    state.smartAlerts.unshift({
+      id: `al_${Date.now()}_sus`,
+      alertType: "SUSPICIOUS_EDIT",
+      severity: "WARNING",
+      workshopId: record.workshopId,
+      lineId: record.lineId,
+      message: `Cảnh báo chỉnh sửa: ${actor.fullName} vừa giảm số đôi lỗi phiếu ${record.docNo} (${before.defectiveQty} → ${nextDef}). Lý do: ${parsed.data.reason}`,
+      isResolved: false,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  appendAuditLog(state, {
+    entityType: "QC",
+    entityId: record.id,
+    action: "UPDATE",
+    actorId: actor.id,
+    actorName: actor.fullName,
+    actorRole: actor.role,
+    beforeData: before,
+    afterData: { passedQty: nextPassed, defectiveQty: nextDef, rftPct: nextRft, notes: nextNotes },
+    reason: parsed.data.reason,
+  });
+
+  persistStore(state);
+  return NextResponse.json({ record });
+}

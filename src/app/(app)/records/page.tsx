@@ -1,0 +1,347 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Eye, FolderKanban, History, Printer, Search, X } from "lucide-react";
+import { formatDateTimeVi, formatDateVi, formatPct } from "@/lib/format";
+import type { CfaInspection, MasterDataBundle, QcInspection, SafeUser } from "@/types/qms";
+
+export default function RecordsPage() {
+  const [user, setUser] = useState<SafeUser | null>(null);
+  const [master, setMaster] = useState<MasterDataBundle | null>(null);
+  const [tab, setTab] = useState<"QC" | "CFA">("QC");
+  const [qcList, setQcList] = useState<QcInspection[]>([]);
+  const [cfaList, setCfaList] = useState<CfaInspection[]>([]);
+  const [searchStyle, setSearchStyle] = useState("");
+  const [workshopFilter, setWorkshopFilter] = useState("");
+  const [resultFilter, setResultFilter] = useState("");
+
+  const [selectedQc, setSelectedQc] = useState<QcInspection | null>(null);
+  const [selectedCfa, setSelectedCfa] = useState<CfaInspection | null>(null);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+
+  // Edit QC with Audit reason
+  const [editDefQty, setEditDefQty] = useState(0);
+  const [editReason, setEditReason] = useState("");
+  const [editMsg, setEditMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
+    fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
+  }, []);
+
+  const load = useCallback(async () => {
+    if (tab === "QC") {
+      const sp = new URLSearchParams();
+      if (workshopFilter) sp.set("workshopId", workshopFilter);
+      if (searchStyle) sp.set("styleCode", searchStyle);
+      const res = await fetch(`/api/inspections/qc?${sp.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        setQcList(json.records || []);
+      }
+    } else {
+      const sp = new URLSearchParams();
+      if (searchStyle) sp.set("styleCode", searchStyle);
+      if (resultFilter) sp.set("result", resultFilter);
+      const res = await fetch(`/api/inspections/cfa?${sp.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        setCfaList(json.records || []);
+      }
+    }
+  }, [tab, workshopFilter, searchStyle, resultFilter]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const submitQcEdit = async () => {
+    if (!selectedQc || editReason.trim().length < 3) {
+      setEditMsg("Vui lòng nhập lý do chỉnh sửa (tối thiểu 3 ký tự).");
+      return;
+    }
+    const res = await fetch(`/api/inspections/qc/${selectedQc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ defectiveQty: editDefQty, reason: editReason }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setEditMsg(json.error || "Không thể sửa phiếu");
+      return;
+    }
+    setSelectedQc(json.record);
+    setEditReason("");
+    setEditMsg("Đã lưu chỉnh sửa và ghi vào Audit Trail.");
+    load();
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
+            <FolderKanban className="h-6 w-6 text-blue-600" /> Kho Phiếu kiểm lỗi & Phiếu kiểm hàng
+          </h1>
+          <p className="text-sm text-slate-500">Tra cứu đa tiêu chí, phóng to ảnh minh chứng watermark & xem Audit Trail trước/sau</p>
+        </div>
+
+        <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
+          {(["QC", "CFA"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`rounded-lg px-4 py-2 text-xs font-bold transition ${tab === t ? "bg-[#0f1e36] text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              {t === "QC" ? "Phiếu QC Kiểm lỗi" : "Phiếu CFA Kiểm hàng"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            value={searchStyle}
+            onChange={(e) => setSearchStyle(e.target.value)}
+            placeholder="Lọc theo Mã giày (Style)..."
+            className="w-full rounded-xl border border-slate-200 py-2 pr-3 pl-9 text-xs outline-none focus:border-blue-500"
+          />
+        </div>
+        {tab === "QC" ? (
+          <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+            <option value="">Tất cả phân xưởng</option>
+            {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        ) : (
+          <select value={resultFilter} onChange={(e) => setResultFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+            <option value="">Tất cả kết quả</option>
+            <option value="PASS">PASS</option>
+            <option value="FAIL">FAIL</option>
+          </select>
+        )}
+      </div>
+
+      {/* Table */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="overflow-x-auto">
+          {tab === "QC" ? (
+            <table className="w-full min-w-[880px] text-left text-xs">
+              <thead className="bg-slate-50 font-bold text-slate-600 uppercase">
+                <tr>
+                  <th className="px-4 py-3">Số phiếu</th>
+                  <th className="px-4 py-3">Ngày / Giờ</th>
+                  <th className="px-4 py-3">Khu vực / Tổ</th>
+                  <th className="px-4 py-3">SO / Style</th>
+                  <th className="px-4 py-3 text-right">Kiểm / Lỗi</th>
+                  <th className="px-4 py-3 text-right">% RFT</th>
+                  <th className="px-4 py-3">Người kiểm</th>
+                  <th className="px-4 py-3 text-center">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {qcList.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-bold text-slate-900">
+                      {r.docNo}
+                      {r.isSuspiciousEdit && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" title="Phiếu bị chỉnh sửa sau ca hoặc giảm lỗi">
+                          <AlertTriangle className="h-3 w-3" /> Sửa bất thường
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{formatDateVi(r.inspectionDate)} · {r.workHourSlot}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold">{master?.workshops.find((w) => w.id === r.workshopId)?.name}</div>
+                      <div className="text-[11px] text-slate-500">{master?.lines.find((l) => l.id === r.lineId)?.name}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-blue-700">{r.styleCode}</div>
+                      <div className="text-[11px] text-slate-500">{r.soNumber}</div>
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">
+                      <b>{r.checkedQty}</b> / <span className="font-bold text-rose-600">{r.totalDefects}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-extrabold tabular-nums">{formatPct(r.rftPct)}</td>
+                    <td className="px-4 py-3 text-slate-700">{r.createdBySnap.fullName}</td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        onClick={() => {
+                          setSelectedQc(r);
+                          setEditDefQty(r.defectiveQty);
+                          setEditMsg("");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-blue-100 hover:text-blue-700"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Xem
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="bg-slate-50 font-bold text-slate-600 uppercase">
+                <tr>
+                  <th className="px-4 py-3">Số phiếu CFA</th>
+                  <th className="px-4 py-3">Ngày</th>
+                  <th className="px-4 py-3">P/O / Style</th>
+                  <th className="px-4 py-3">Khách hàng</th>
+                  <th className="px-4 py-3 text-right">Lô / Mẫu rút</th>
+                  <th className="px-4 py-3 text-center">Maj (Ac) / Min (Ac)</th>
+                  <th className="px-4 py-3 text-center">Kết quả</th>
+                  <th className="px-4 py-3 text-center">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cfaList.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-bold text-slate-900">{c.docNo}</td>
+                    <td className="px-4 py-3">{formatDateVi(c.inspectionDate)}</td>
+                    <td className="px-4 py-3"><b className="text-slate-900">{c.poNumber}</b><div className="text-[11px] text-blue-700">{c.styleCode}</div></td>
+                    <td className="px-4 py-3">{c.customerName}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{c.lotSize} / <b>{c.sampleSize}</b></td>
+                    <td className="px-4 py-3 text-center tabular-nums">{c.majorCount} ({c.majorAc}) / {c.minorCount} ({c.minorAc})</td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${c.result === "PASS" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                        {c.result}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button onClick={() => setSelectedCfa(c)} className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold hover:bg-blue-100">
+                        <Eye className="h-3.5 w-3.5" /> Xem
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* QC Detail Modal + Audit Trail */}
+      {selectedQc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">{selectedQc.docNo}</h3>
+                <p className="text-xs text-slate-500">Tạo bởi: <b>{selectedQc.createdBySnap.fullName}</b> · {formatDateTimeVi(selectedQc.createdAt)}</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => window.print()} className="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"><Printer className="h-4 w-4" /></button>
+                <button onClick={() => setSelectedQc(null)} className="rounded-lg bg-slate-100 p-2"><X className="h-4 w-4" /></button>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-3 text-center text-xs">
+              <div className="rounded-xl bg-slate-50 p-3"><div>Tổng kiểm</div><b className="text-lg">{selectedQc.checkedQty}</b></div>
+              <div className="rounded-xl bg-rose-50 p-3 text-rose-700"><div>Đôi lỗi / Điểm lỗi</div><b className="text-lg">{selectedQc.defectiveQty} / {selectedQc.totalDefects}</b></div>
+              <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><div>RFT</div><b className="text-lg">{selectedQc.rftPct}%</b></div>
+            </div>
+
+            {selectedQc.defects.length > 0 && (
+              <div className="mt-4">
+                <div className="mb-1.5 text-xs font-bold text-slate-700">Danh sách lỗi ghi nhận</div>
+                <div className="space-y-1.5">
+                  {selectedQc.defects.map((d, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                      <span><b>[{d.code}]</b> {d.name}</span>
+                      <span className="font-bold text-rose-600">{d.qty} ({d.severity})</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedQc.photos.length > 0 && (
+              <div className="mt-4">
+                <div className="mb-1.5 text-xs font-bold text-slate-700">Ảnh minh chứng (bấm để phóng to)</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {selectedQc.photos.map((p) => (
+                    <img key={p.id} src={p.dataUrl} alt="evidence" onClick={() => setLightbox(p.dataUrl)} className="h-24 w-full cursor-pointer rounded-xl object-cover ring-1 ring-slate-200 hover:ring-blue-500" />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {user?.role !== "DIRECTOR" && (
+              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs font-bold text-slate-800">Chỉnh sửa số đôi lỗi (Bắt buộc ghi Audit Trail)</div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <input type="number" min={0} value={editDefQty} onChange={(e) => setEditDefQty(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                  <input placeholder="Lý do chỉnh sửa..." value={editReason} onChange={(e) => setEditReason(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" />
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-blue-700">{editMsg}</span>
+                  <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật & Ghi vết</button>
+                </div>
+              </div>
+            )}
+
+            {/* Edit History */}
+            <div className="mt-5">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <History className="h-4 w-4 text-blue-600" /> Lịch sử chỉnh sửa (Audit Trail — {selectedQc.editHistory.length})
+              </div>
+              {selectedQc.editHistory.length === 0 ? (
+                <p className="text-xs text-slate-400">Chưa có chỉnh sửa nào.</p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedQc.editHistory.map((h, i) => (
+                    <div key={i} className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                      <div className="flex justify-between font-bold text-slate-800">
+                        <span>{h.by.fullName} ({h.by.role})</span>
+                        <span className="text-slate-500">{formatDateTimeVi(h.at)}</span>
+                      </div>
+                      <div className="mt-1 text-slate-700"><b>Lý do:</b> {h.reason}</div>
+                      <pre className="mt-1.5 overflow-x-auto rounded bg-white p-2 text-[11px] text-slate-600">{JSON.stringify(h.changes, null, 2)}</pre>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CFA Detail Modal */}
+      {selectedCfa && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold">{selectedCfa.docNo} — <span className={selectedCfa.result === "PASS" ? "text-emerald-600" : "text-rose-600"}>{selectedCfa.result}</span></h3>
+                <p className="text-xs text-slate-500">P/O: {selectedCfa.poNumber} · Style: {selectedCfa.styleCode} · {selectedCfa.customerName}</p>
+              </div>
+              <button onClick={() => setSelectedCfa(null)} className="rounded-lg bg-slate-100 p-2"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="mt-4 space-y-2 text-xs">
+              <div className="flex justify-between rounded-lg bg-slate-50 px-3 py-2"><span>Cỡ lô / Rút kiểm</span><b>{selectedCfa.lotSize} / {selectedCfa.sampleSize} đôi ({selectedCfa.codeLetter})</b></div>
+              <div className="flex justify-between rounded-lg bg-slate-50 px-3 py-2"><span>Major (Ac={selectedCfa.majorAc} / Re={selectedCfa.majorRe})</span><b>{selectedCfa.majorCount}</b></div>
+              <div className="flex justify-between rounded-lg bg-slate-50 px-3 py-2"><span>Minor (Ac={selectedCfa.minorAc} / Re={selectedCfa.minorRe})</span><b>{selectedCfa.minorCount}</b></div>
+              <div className="flex justify-between rounded-lg bg-slate-50 px-3 py-2"><span>Người kiểm</span><b>{selectedCfa.createdBySnap.fullName}</b></div>
+            </div>
+            {selectedCfa.photos.length > 0 && (
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {selectedCfa.photos.map((p) => (
+                  <img key={p.id} src={p.dataUrl} alt="cfa" onClick={() => setLightbox(p.dataUrl)} className="h-24 w-full cursor-pointer rounded-xl object-cover" />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {lightbox && (
+        <div onClick={() => setLightbox(null)} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4">
+          <img src={lightbox} alt="Phóng to ảnh watermark" className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" />
+        </div>
+      )}
+    </div>
+  );
+}

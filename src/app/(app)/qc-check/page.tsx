@@ -1,0 +1,593 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Camera,
+  CheckCircle2,
+  ClipboardCheck,
+  Minus,
+  Play,
+  Plus,
+  QrCode,
+  RotateCcw,
+  Save,
+  Target,
+  Trash2,
+  WifiOff,
+} from "lucide-react";
+import { CameraCaptureModal } from "@/components/CameraCaptureModal";
+import { QrScannerModal } from "@/components/QrScannerModal";
+import { currentWorkHourSlot, todayYmd } from "@/lib/format";
+import { enqueueOfflineInspection } from "@/lib/offline-db";
+import type {
+  EvidencePhoto,
+  InspectionType,
+  LoggedDefect,
+  MasterDataBundle,
+  SafeUser,
+  SampleRound,
+  StyleCriticalPoint,
+} from "@/types/qms";
+import { SAMPLE_ROUND_LABELS, SEVERITY_LABELS, WORK_HOUR_SLOTS } from "@/types/qms";
+
+export default function QcCheckPage() {
+  const [user, setUser] = useState<SafeUser | null>(null);
+  const [master, setMaster] = useState<MasterDataBundle | null>(null);
+
+  // Header form
+  const [started, setStarted] = useState(false);
+  const [inspectionDate, setInspectionDate] = useState(todayYmd());
+  const [inspectionType, setInspectionType] = useState<InspectionType>("INLINE");
+  const [workshopId, setWorkshopId] = useState("ws-stitch");
+  const [lineId, setLineId] = useState("ln-st-1");
+  const [stageId, setStageId] = useState("sg-st-1");
+  const [soNumber, setSoNumber] = useState("SO26-1099");
+  const [styleCode, setStyleCode] = useState("KIPRUN-KID-GRIP");
+  const [sampleRound, setSampleRound] = useState<SampleRound>("SMS");
+  const [workHourSlot, setWorkHourSlot] = useState(currentWorkHourSlot());
+
+  // Counters
+  const [passedQty, setPassedQty] = useState(0);
+  const [defectiveQtyOverride, setDefectiveQtyOverride] = useState<number | null>(null);
+  const [defectsMap, setDefectsMap] = useState<Record<string, LoggedDefect>>({});
+  const [photos, setPhotos] = useState<EvidencePhoto[]>([]);
+  const [notes, setNotes] = useState("");
+  const [activeCategory, setActiveCategory] = useState<string>("ALL");
+
+  // Smart reminder & modals
+  const [criticalPoints, setCriticalPoints] = useState<StyleCriticalPoint[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraDefect, setCameraDefect] = useState<{ id?: string; name?: string }>({});
+  const [qrOpen, setQrOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ type: "ok" | "warn" | "err"; msg: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
+    fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
+  }, []);
+
+  // Auto-select valid workshop/line/stage for QA user scope
+  useEffect(() => {
+    if (!master || !user) return;
+    if (user.workshopIds.length > 0 && !user.workshopIds.includes(workshopId)) {
+      setWorkshopId(user.workshopIds[0]);
+      return;
+    }
+    const validLines = master.lines.filter((l) => l.workshopId === workshopId);
+    if (validLines.length > 0 && !validLines.some((l) => l.id === lineId)) {
+      setLineId(validLines[0].id);
+    }
+    const validStages = master.stages.filter((s) => s.workshopId === workshopId);
+    if (validStages.length > 0 && !validStages.some((s) => s.id === stageId)) {
+      setStageId(validStages[0].id);
+    }
+  }, [master, user, workshopId, lineId, stageId]);
+
+  // Smart critical point lookup when styleCode changes
+  useEffect(() => {
+    const clean = styleCode.trim();
+    if (clean.length < 3) {
+      setCriticalPoints([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      fetch(`/api/critical-points?styleCode=${encodeURIComponent(clean)}&exact=true`)
+        .then((r) => r.json())
+        .then((d) => setCriticalPoints(d.items || []))
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [styleCode]);
+
+  const wsLines = useMemo(() => (master?.lines || []).filter((l) => l.workshopId === workshopId), [master, workshopId]);
+  const wsStages = useMemo(() => (master?.stages || []).filter((s) => s.workshopId === workshopId), [master, workshopId]);
+  const defectList = useMemo(() => Object.values(defectsMap).filter((d) => d.qty > 0), [defectsMap]);
+  const totalDefects = useMemo(() => defectList.reduce((s, d) => s + d.qty, 0), [defectList]);
+  const effectiveDefectiveQty = defectiveQtyOverride !== null ? defectiveQtyOverride : totalDefects;
+  const checkedQty = passedQty + effectiveDefectiveQty;
+  const liveRft = checkedQty > 0 ? Number(((passedQty / checkedQty) * 100).toFixed(1)) : 100;
+
+  const filteredDefectCodes = useMemo(() => {
+    const all = master?.defectCodes || [];
+    return all.filter((d) => {
+      if (!d.isActive) return false;
+      const wsMatch = d.applicableWorkshopIds.length === 0 || d.applicableWorkshopIds.includes(workshopId);
+      const catMatch = activeCategory === "ALL" || d.categoryId === activeCategory;
+      return wsMatch && catMatch;
+    });
+  }, [master, workshopId, activeCategory]);
+
+  const adjustDefect = useCallback((codeId: string, delta: number) => {
+    const def = master?.defectCodes.find((d) => d.id === codeId);
+    if (!def) return;
+    setDefectsMap((prev) => {
+      const current = prev[codeId] || {
+        defectCodeId: def.id,
+        code: def.code,
+        name: def.name,
+        severity: def.defaultSeverity,
+        qty: 0,
+      };
+      const nextQty = Math.max(0, current.qty + delta);
+      return { ...prev, [codeId]: { ...current, qty: nextQty } };
+    });
+  }, [master]);
+
+  const handleQrScan = useCallback((raw: string) => {
+    // Support formats: "SO26-1099|TBS-RUN-2601" or plain style/SO
+    if (raw.includes("|")) {
+      const [so, style] = raw.split("|");
+      if (so) setSoNumber(so.trim().toUpperCase());
+      if (style) setStyleCode(style.trim().toUpperCase());
+    } else if (raw.toUpperCase().startsWith("SO")) {
+      setSoNumber(raw.toUpperCase());
+    } else {
+      setStyleCode(raw.toUpperCase());
+    }
+    setToast({ type: "ok", msg: `Đã quét mã: ${raw}` });
+  }, []);
+
+  const resetTicket = () => {
+    setPassedQty(0);
+    setDefectiveQtyOverride(null);
+    setDefectsMap({});
+    setPhotos([]);
+    setNotes("");
+    setStarted(false);
+  };
+
+  const handleSave = async () => {
+    if (checkedQty <= 0) {
+      setToast({ type: "err", msg: "Vui lòng ghi nhận ít nhất 1 đôi Đạt hoặc Lỗi trước khi lưu phiếu." });
+      return;
+    }
+    setSaving(true);
+    setToast(null);
+    const clientUuid = `qc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const payload = {
+      clientUuid,
+      inspectionDate,
+      inspectionType,
+      workshopId,
+      lineId,
+      stageId,
+      soNumber,
+      styleCode,
+      sampleRound,
+      workHourSlot,
+      passedQty,
+      defectiveQty: effectiveDefectiveQty,
+      notes,
+      defects: defectList,
+      photos,
+    };
+
+    try {
+      if (!navigator.onLine) {
+        await enqueueOfflineInspection("QC", clientUuid, payload);
+        window.dispatchEvent(new Event("tbs-offline-updated"));
+        setToast({ type: "warn", msg: "Mất mạng — Phiếu & ảnh watermark đã lưu vào hàng đợi Offline (IndexedDB) và sẽ tự đồng bộ khi có Wi-Fi!" });
+        resetTicket();
+        return;
+      }
+
+      const res = await fetch("/api/inspections/qc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setToast({ type: "err", msg: json.error || "Không thể lưu phiếu kiểm." });
+        return;
+      }
+      setToast({ type: "ok", msg: `Đã lưu phiếu ${json.record.docNo} (RFT: ${json.record.rftPct}%) thành công!` });
+      resetTicket();
+    } catch {
+      await enqueueOfflineInspection("QC", clientUuid, payload);
+      window.dispatchEvent(new Event("tbs-offline-updated"));
+      setToast({ type: "warn", msg: "Không kết nối được máy chủ — Đã lưu tạm vào bộ nhớ Offline để tự đồng bộ sau." });
+      resetTicket();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const wsName = master?.workshops.find((w) => w.id === workshopId)?.name || "";
+  const lnName = master?.lines.find((l) => l.id === lineId)?.name || "";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display flex items-center gap-2 text-2xl font-bold text-[#0f172a]">
+            <ClipboardCheck className="h-6 w-6 text-[#008744]" /> Báo cáo Kiểm soát Chất lượng QA
+          </h1>
+          <p className="text-sm text-[#475569]">
+            6 khâu Trung tâm Giày Mẫu (Đầu vào · Cắt · In/Ép · May 3 tổ · Đế · Gò 1 tổ) · Cho phép Allow Camera trực tiếp trên điện thoại
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setQrOpen(true)}
+          className="touch-target inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-bold text-blue-700 hover:bg-blue-100"
+        >
+          <QrCode className="h-4 w-4" /> Quét QR SO / Mã giày
+        </button>
+      </div>
+
+      {toast && (
+        <div
+          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm font-medium ${
+            toast.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : toast.type === "warn"
+              ? "border-amber-200 bg-amber-50 text-amber-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {toast.type === "warn" ? <WifiOff className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+            {toast.msg}
+          </span>
+          <button onClick={() => setToast(null)} className="text-xs underline">Đóng</button>
+        </div>
+      )}
+
+      {/* Setup Card */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Ngày kiểm</label>
+            <input type="date" value={inspectionDate} onChange={(e) => setInspectionDate(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 disabled:bg-slate-50" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Phân xưởng / Khu</label>
+            <select value={workshopId} onChange={(e) => setWorkshopId(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#008744] disabled:bg-slate-50">
+              {(master?.workshops || [])
+                .filter((w) => !user || user.workshopIds.length === 0 || user.workshopIds.includes(w.id))
+                .map((w) => <option key={w.id} value={w.id}>{w.name} (KPI ≤ {w.defectTargetPct}%)</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Tổ mẫu</label>
+            <select value={lineId} onChange={(e) => setLineId(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 disabled:bg-slate-50">
+              {wsLines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Công đoạn</label>
+            <select value={stageId} onChange={(e) => setStageId(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 disabled:bg-slate-50">
+              {wsStages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Số SO (Sales Order)</label>
+            <input value={soNumber} onChange={(e) => setSoNumber(e.target.value)} disabled={started} placeholder="VD: SO26-1099" className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm uppercase outline-none focus:border-blue-500 disabled:bg-slate-50" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Mã giày (Style)</label>
+            <input
+              list="qc-style-list"
+              value={styleCode}
+              onChange={(e) => setStyleCode(e.target.value)}
+              disabled={started}
+              placeholder="VD: TBS-RUN-2601"
+              className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold uppercase outline-none focus:border-blue-500 disabled:bg-slate-50"
+            />
+            <datalist id="qc-style-list">
+              <option value="KIPRUN-KID-GRIP" />
+              <option value="SOFT-140WS" />
+              <option value="TS-190-MS" />
+              <option value="TBS-RUN-2601" />
+              <option value="AGILITY-100" />
+            </datalist>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Vòng mẫu & Loại kiểm</label>
+            <div className="flex gap-2">
+              <select value={sampleRound} onChange={(e) => setSampleRound(e.target.value as SampleRound)} disabled={started} className="touch-target w-1/2 rounded-xl border border-slate-200 px-2 text-xs font-semibold disabled:bg-slate-50">
+                {Object.entries(SAMPLE_ROUND_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              <select value={inspectionType} onChange={(e) => setInspectionType(e.target.value as InspectionType)} disabled={started} className="touch-target w-1/2 rounded-xl border border-slate-200 px-2 text-xs font-semibold disabled:bg-slate-50">
+                <option value="PROCESS_AUDIT">QA Quá trình</option>
+                <option value="INPUT_AUDIT">QA Đầu vào</option>
+                <option value="ENDLINE">End-line</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Khung giờ làm việc</label>
+            <select value={workHourSlot} onChange={(e) => setWorkHourSlot(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-50">
+              {WORK_HOUR_SLOTS.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* Smart Critical Points Alert Banner */}
+        {criticalPoints.length > 0 && (
+          <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-900 uppercase">
+              <Target className="h-4 w-4 text-amber-600" />
+              Nhắc tự động: {criticalPoints.length} điểm trọng yếu của mã giày {styleCode.toUpperCase()}
+            </div>
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
+              {criticalPoints.map((cp) => (
+                <div key={cp.id} className="rounded-xl bg-white/85 px-3.5 py-2.5 text-xs ring-1 ring-amber-200">
+                  <div className="font-bold text-slate-900">{cp.title}</div>
+                  <p className="mt-0.5 text-slate-600">{cp.description}</p>
+                  {cp.checkMethod && <div className="mt-1 font-semibold text-amber-800">Cách kiểm: {cp.checkMethod}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          {!started ? (
+            <button
+              type="button"
+              disabled={!soNumber.trim() || !styleCode.trim()}
+              onClick={() => setStarted(true)}
+              className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-6 text-sm font-bold text-white shadow-lg shadow-[#008744]/25 hover:bg-[#15803d] disabled:opacity-50"
+            >
+              <Play className="h-4 w-4" /> Bắt đầu kiểm
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
+              Đang kiểm: {styleCode.toUpperCase()} ({soNumber.toUpperCase()}) · {wsName} / {lnName}
+            </div>
+          )}
+          {started && (
+            <button type="button" onClick={resetTicket} className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              <RotateCcw className="h-3.5 w-3.5" /> Đặt lại phiếu
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Live Checking Panel */}
+      {started && (
+        <div className="grid min-w-0 gap-5 lg:grid-cols-12">
+          {/* Left: Fast defect buttons */}
+          <div className="min-w-0 space-y-4 lg:col-span-8">
+            {/* Pass counter */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+              <div>
+                <div className="text-xs font-bold text-emerald-800 uppercase">Số lượng ĐẠT (Pass ngay lần đầu)</div>
+                <div className="mt-1 text-3xl font-extrabold text-emerald-900 tabular-nums">{passedQty} đôi</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setPassedQty((q) => Math.max(0, q - 1))} className="touch-target flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-emerald-200 hover:bg-emerald-100">
+                  <Minus className="h-5 w-5" />
+                </button>
+                <button type="button" onClick={() => setPassedQty((q) => q + 1)} className="touch-target flex h-12 w-20 items-center justify-center rounded-xl bg-emerald-600 text-lg font-extrabold text-white shadow-md hover:bg-emerald-700">
+                  +1
+                </button>
+                <button type="button" onClick={() => setPassedQty((q) => q + 5)} className="touch-target flex h-12 w-16 items-center justify-center rounded-xl bg-emerald-700 text-sm font-extrabold text-white shadow-md hover:bg-emerald-800">
+                  +5
+                </button>
+              </div>
+            </div>
+
+            {/* Category filter tabs */}
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveCategory("ALL")}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  activeCategory === "ALL" ? "bg-[#0f1e36] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                Tất cả lỗi khu vực
+              </button>
+              {master?.defectCategories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setActiveCategory(c.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    activeCategory === c.id ? "bg-blue-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Defect cards grid */}
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              {filteredDefectCodes.map((def) => {
+                const qty = defectsMap[def.id]?.qty || 0;
+                const sevStyle =
+                  def.defaultSeverity === "CRITICAL"
+                    ? "bg-rose-600 text-white"
+                    : def.defaultSeverity === "MAJOR"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-slate-100 text-slate-700";
+                return (
+                  <div
+                    key={def.id}
+                    className={`min-w-0 rounded-2xl border bg-white p-3.5 transition ${
+                      qty > 0 ? "border-rose-300 ring-2 ring-rose-100" : "border-slate-200"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{def.code}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${sevStyle}`}>
+                          {SEVERITY_LABELS[def.defaultSeverity]}
+                        </span>
+                        <div className="mt-1.5 text-sm font-semibold text-slate-900">{def.name}</div>
+                      </div>
+                    <button
+                      type="button"
+                      title="Chụp ảnh lỗi này"
+                      onClick={() => {
+                        setCameraDefect({ id: def.id, name: `${def.code} ${def.name}` });
+                        setCameraOpen(true);
+                      }}
+                      className="touch-target flex shrink-0 items-center justify-center rounded-xl bg-[#ea580c] text-white shadow-sm hover:bg-[#c2410c]"
+                    >
+                      <Camera className="h-4 w-4" />
+                    </button>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="text-lg font-extrabold tabular-nums text-rose-600">{qty}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => adjustDefect(def.id, -1)}
+                          className="touch-target flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => adjustDefect(def.id, 1)}
+                          className="touch-target flex h-11 w-16 items-center justify-center rounded-xl bg-rose-600 text-sm font-bold text-white hover:bg-rose-700"
+                        >
+                          <Plus className="h-4 w-4" /> 1
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Summary & Evidence Photos */}
+          <div className="min-w-0 space-y-4 lg:col-span-4">
+            <div className="sticky top-20 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-sm font-bold text-slate-900">Tổng hợp phiếu kiểm</h3>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <div className="text-[11px] text-slate-500">Tổng kiểm</div>
+                  <div className="text-xl font-extrabold text-slate-900">{checkedQty}</div>
+                </div>
+                <div className="rounded-xl bg-rose-50 p-2.5">
+                  <div className="text-[11px] text-rose-600">Điểm lỗi</div>
+                  <div className="text-xl font-extrabold text-rose-600">{totalDefects}</div>
+                </div>
+                <div className="rounded-xl bg-emerald-50 p-2.5">
+                  <div className="text-[11px] text-emerald-700">RFT</div>
+                  <div className="text-xl font-extrabold text-emerald-700">{liveRft}%</div>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center justify-between text-xs font-medium text-slate-600">
+                  <span>Số đôi lỗi thực tế (tùy chọn sửa)</span>
+                  <span className="text-[10px] text-slate-400">Nếu 1 đôi có nhiều lỗi</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={defectiveQtyOverride ?? totalDefects}
+                  onChange={(e) => setDefectiveQtyOverride(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Ghi chú QC</label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Ghi chú nhanh tình trạng lô mẫu..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Evidence Photos */}
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700">Ảnh minh chứng ({photos.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCameraDefect({});
+                      setCameraOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#ea580c] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#c2410c]"
+                  >
+                    <Camera className="h-3.5 w-3.5" /> Chụp ảnh
+                  </button>
+                </div>
+                {photos.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {photos.map((p) => (
+                      <div key={p.id} className="group relative overflow-hidden rounded-xl border border-slate-200">
+                        <img src={p.dataUrl} alt="minh chứng" className="h-24 w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== p.id))}
+                          className="absolute top-1 right-1 rounded-full bg-rose-600 p-1 text-white"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={saving || user?.role === "DIRECTOR"}
+                onClick={handleSave}
+                className="touch-target flex w-full items-center justify-center gap-2 rounded-xl bg-[#008744] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#008744]/20 hover:bg-[#15803d] disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {user?.role === "DIRECTOR" ? "Chế độ PGĐ (Chỉ xem)" : saving ? "Đang gửi báo cáo..." : "Gửi Báo cáo QA lên Dashboard"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(photo) => setPhotos((prev) => [...prev, photo])}
+        meta={{
+          styleCode: styleCode.toUpperCase(),
+          refCode: soNumber.toUpperCase(),
+          workshopName: wsName,
+          lineName: lnName,
+          qcName: user?.fullName || "QC",
+          defectCodeId: cameraDefect.id,
+          defectCodeName: cameraDefect.name,
+        }}
+      />
+
+      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} onScan={handleQrScan} />
+    </div>
+  );
+}

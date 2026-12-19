@@ -1,0 +1,263 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, History, Plus, Settings, ShieldCheck, Users } from "lucide-react";
+import { formatDateTimeVi, formatPct } from "@/lib/format";
+import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
+import { ROLE_LABELS } from "@/types/qms";
+
+interface UserWithStats extends SafeUser {
+  stats: {
+    qcTickets: number;
+    cfaTickets: number;
+    labReports: number;
+    capReports: number;
+    totalChecked: number;
+    totalDefects: number;
+    avgRftPct: number | null;
+    totalEdits: number;
+    suspiciousEdits: number;
+  };
+}
+
+export default function AdminPage() {
+  const [me, setMe] = useState<SafeUser | null>(null);
+  const [tab, setTab] = useState<"USERS" | "AUDIT" | "MASTER">("USERS");
+  const [users, setUsers] = useState<UserWithStats[]>([]);
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [master, setMaster] = useState<MasterDataBundle | null>(null);
+  const [actorFilter, setActorFilter] = useState("ALL");
+
+  const [newUser, setNewUser] = useState({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" as UserRole });
+  const [feedback, setFeedback] = useState("");
+
+  const loadAll = useCallback(async (role?: UserRole) => {
+    const [uRes, mRes] = await Promise.all([fetch("/api/admin/users"), fetch("/api/master")]);
+    if (uRes.ok) setUsers((await uRes.json()).users || []);
+    if (mRes.ok) setMaster(await mRes.json());
+    if (role === "ADMIN") {
+      const lRes = await fetch(`/api/admin/audit-logs?actorId=${actorFilter}`);
+      if (lRes.ok) setLogs((await lRes.json()).logs || []);
+    }
+  }, [actorFilter]);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        setMe(d.user);
+        loadAll(d.user?.role);
+      })
+      .catch(() => {});
+  }, [loadAll]);
+
+  const isAdmin = me?.role === "ADMIN";
+
+  const toggleActive = async (u: UserWithStats) => {
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: u.id, isActive: !u.isActive }),
+    });
+    if (res.ok) loadAll(me?.role);
+  };
+
+  const createUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback("");
+    const res = await fetch("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newUser),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error || "Không tạo được tài khoản");
+      return;
+    }
+    setNewUser({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" });
+    setFeedback("Đã cấp phát tài khoản mới thành công!");
+    loadAll(me?.role);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display flex items-center gap-2 text-2xl font-bold text-[#0f172a]">
+            <ShieldCheck className="h-6 w-6 text-[#008744]" /> Quản trị Hệ thống &amp; Tài khoản
+          </h1>
+          <p className="text-sm text-[#475569]">
+            {isAdmin
+              ? "Quyền Quản trị cao nhất (Admin — Ngô Kim Thành): Xem toàn bộ Audit Log kể cả Phó Giám đốc."
+              : "Chế độ xem nhân sự & cấu trúc xưởng (Audit Log hệ thống chỉ dành cho Admin)."}
+          </p>
+        </div>
+
+        <div className="flex rounded-xl bg-white p-1 ring-1 ring-[#e2e8f0]">
+          <button onClick={() => setTab("USERS")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "USERS" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+            <Users className="h-3.5 w-3.5" /> 15 Tài khoản cấp phát
+          </button>
+          {isAdmin && (
+            <button onClick={() => setTab("AUDIT")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "AUDIT" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+              <History className="h-3.5 w-3.5" /> Audit Log (ALL)
+            </button>
+          )}
+          <button onClick={() => setTab("MASTER")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "MASTER" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+            <Settings className="h-3.5 w-3.5" /> 6 Khâu Xưởng Mẫu
+          </button>
+        </div>
+      </div>
+
+      {feedback && <div className="rounded-xl border border-[#008744]/25 bg-[#ecfdf5] px-4 py-2.5 text-xs font-semibold text-[#065f46]">{feedback}</div>}
+
+      {tab === "USERS" && (
+        <div className="space-y-4">
+          {isAdmin && (
+            <form onSubmit={createUser} className="grid gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs sm:grid-cols-6">
+              <input required placeholder="Mã NV (QA-005)" value={newUser.employeeCode} onChange={(e) => setNewUser({ ...newUser, employeeCode: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase" />
+              <input required placeholder="Họ và tên" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+              <input required type="email" placeholder="Email nội bộ" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+              <input required type="password" placeholder="Mật khẩu (≥6)" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+              <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+                <option value="QA">Nhân viên QA</option>
+                <option value="QA_LAB">Nhân viên LAB</option>
+                <option value="CLAIMS_MANAGER">TP HTQLCL (Claims)</option>
+                <option value="DIRECTOR">PGĐ QLCL</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+              <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-3 py-2 text-xs font-bold text-white">
+                <Plus className="h-4 w-4" /> Cấp tài khoản
+              </button>
+            </form>
+          )}
+
+          <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[920px] text-left text-xs">
+                <thead className="bg-[#f8fafc] font-bold text-[#475569] uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Nhân sự</th>
+                    <th className="px-4 py-3">Chức danh / Phạm vi</th>
+                    <th className="px-4 py-3">Vai trò RBAC</th>
+                    <th className="px-4 py-3 text-right">QA / CFA / LAB / CAP</th>
+                    <th className="px-4 py-3 text-right">RFT TB</th>
+                    <th className="px-4 py-3 text-center">Bất thường</th>
+                    <th className="px-4 py-3 text-center">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          {u.avatarUrl ? (
+                            <img src={u.avatarUrl} alt={u.fullName} className="h-8 w-8 rounded-full border border-[#008744]/30 bg-white object-cover object-top" />
+                          ) : (
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-[#065f46]">
+                              {u.employeeCode.slice(-2)}
+                            </span>
+                          )}
+                          <div>
+                            <div className="font-bold text-[#0f172a]">{u.fullName}</div>
+                            <div className="text-[11px] text-slate-500">{u.employeeCode} · {u.email}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-[#475569]">{u.title || "—"}</td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          u.role === "ADMIN" ? "bg-[#0f172a] text-white" :
+                          u.role === "DIRECTOR" ? "bg-[#ecfdf5] text-[#065f46]" :
+                          u.role === "CLAIMS_MANAGER" ? "bg-[#fef3c7] text-[#92400e]" :
+                          "bg-slate-100 text-slate-700"
+                        }`}>
+                          {ROLE_LABELS[u.role]}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{u.stats.qcTickets} / {u.stats.cfaTickets} / {u.stats.labReports} / {u.stats.capReports}</td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums">{u.stats.avgRftPct !== null ? formatPct(u.stats.avgRftPct) : "—"}</td>
+                      <td className="px-4 py-3 text-center">
+                        {u.stats.suspiciousEdits > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-rose-100 px-1.5 py-0.5 font-bold text-rose-700">
+                            <AlertTriangle className="h-3 w-3" /> {u.stats.suspiciousEdits}
+                          </span>
+                        ) : "0"}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        {isAdmin && u.id !== me?.id ? (
+                          <button onClick={() => toggleActive(u)} className={`rounded-full px-3 py-1 text-[11px] font-bold ${u.isActive ? "bg-[#ecfdf5] text-[#065f46]" : "bg-rose-100 text-rose-700"}`}>
+                            {u.isActive ? "Hoạt động" : "Đã khóa"}
+                          </button>
+                        ) : (
+                          <span className="rounded-full bg-[#ecfdf5] px-2.5 py-1 text-[11px] font-bold text-[#065f46]">Hoạt động</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "AUDIT" && isAdmin && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
+            <span className="text-xs font-bold text-[#0f172a]">Lọc Log theo người dùng (gồm cả PGĐ QLCL &amp; Admin):</span>
+            <select value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold">
+              <option value="ALL">Tất cả người dùng</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.fullName} ({u.role})</option>)}
+            </select>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="bg-[#f8fafc] font-bold text-[#475569] uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Thời gian</th>
+                    <th className="px-4 py-3">Người thao tác</th>
+                    <th className="px-4 py-3">Phân hệ / Hành động</th>
+                    <th className="px-4 py-3">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {logs.map((l) => (
+                    <tr key={l.id}>
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">{formatDateTimeVi(l.createdAt)}</td>
+                      <td className="px-4 py-3"><b className="text-[#0f172a]">{l.actorName}</b><div className="text-[10px] font-bold text-[#008744]">{l.actorRole}</div></td>
+                      <td className="px-4 py-3"><span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-bold">{l.entityType}</span><span className="rounded bg-[#ecfdf5] px-1.5 py-0.5 font-bold text-[#065f46]">{l.action}</span></td>
+                      <td className="px-4 py-3 text-[#475569]">{l.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "MASTER" && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+          {master?.workshops.map((w) => (
+            <div key={w.id} className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="rounded bg-[#008744] px-2 py-0.5 text-[10px] font-bold text-white">{w.code}</span>
+                <span className="text-[11px] font-bold text-[#ea580c]">KPI ≤ {w.defectTargetPct}%</span>
+              </div>
+              <h3 className="mt-1.5 text-sm font-bold text-[#0f172a]">{w.name}</h3>
+              {w.ownerNames && <div className="mt-1 text-[10px] font-semibold text-[#065f46]">PT: {w.ownerNames}</div>}
+              <div className="mt-2.5 space-y-1 text-xs">
+                {master.lines.filter((l) => l.workshopId === w.id).map((l) => (
+                  <div key={l.id} className="rounded-lg bg-[#f8fafc] px-2.5 py-1.5 font-medium">{l.code} — {l.name}</div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
