@@ -1,6 +1,6 @@
 # HƯỚNG DẪN TRIỂN KHAI VERCEL + SUPABASE + GEMINI API
 
-> Hệ thống QA / QMS — TBS Group (Trụ sở chính · Trung tâm Giày Mẫu, 5A Xuyên Á, Dĩ An Ward, TP.HCM)
+> Hệ thống QA / QMS — TBS Group (Trụ sở chính · Trung tâm Giày Mẫu, 5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh)
 
 ## 1. Deploy nhanh bản Demo lên Vercel (Chưa cần Supabase)
 1. **Giữ an toàn file nội bộ:** [`.gitignore`](../.gitignore) đã loại trừ `data/tbs-qms-local-v2.json`, các file `*.xlsx`, `danh sách tài khoản cấp phát.txt`, ảnh gốc ngoài `public/images/` và `stitch_tbs_qms_gi_y_m_u/`.

@@ -1,7 +1,7 @@
 # TỔNG QUAN & HIẾN PHÁP DỰ ÁN (PROJECT OVERVIEW & CONSTITUTION)
 
 > **Hệ thống Quản lý Chất lượng (QA / QMS) — TBS Group**  
-> **Đơn vị áp dụng:** **Trụ sở chính — Trung tâm Giày Mẫu** (`5A Xuyên Á, Phường Dĩ An, TP.HCM`)  
+> **Đơn vị áp dụng:** **Trụ sở chính — Trung tâm Giày Mẫu** (`5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh`)  
 > **Chủ trì phát triển:** **Kĩ sư Ngô Kim Thành** (Quản lý Hệ thống / Admin — Kĩ sư Trí tuệ Nhân tạo)  
 > **Chỉ đạo chuyên môn:** **Bà Nguyễn Thị Tâm** — Phó Giám đốc Quản lý Chất lượng (PGĐ QLCL WWW)  
 > **Phiên bản tài liệu:** `v2.0.0` (Cập nhật định hướng **QA Quản trị Chất lượng + LAB + CAP + Tái chế + 6 Sigma**)  

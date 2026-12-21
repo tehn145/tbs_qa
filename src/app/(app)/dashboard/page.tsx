@@ -16,7 +16,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { EChartBox } from "@/components/EChartBox";
-import { formatNumber, formatPct, todayYmd } from "@/lib/format";
+import { formatNumber, formatPct, getVietnameseGreeting, todayYmd } from "@/lib/format";
 import type { Ai4m1eAnalysis, ChainAuditRating, MasterDataBundle, SafeUser } from "@/types/qms";
 
 interface DashboardData {
@@ -202,6 +202,7 @@ export default function DashboardPage() {
 
   const k = data?.kpis;
   const greetingAvatar = me?.avatarUrl || "/images/deputy-director-white.jpg";
+  const greeting = getVietnameseGreeting();
 
   return (
     <div className="space-y-5">
@@ -218,8 +219,8 @@ export default function DashboardPage() {
                 TRỤ SỞ CHÍNH · GIÀY MẪU
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-[#475569] sm:text-sm">
-              Kính chào <strong className="text-[#0f172a]">{me?.fullName || "Ban Giám đốc"}</strong> · 6 khâu (Đầu vào – Cắt – In/Ép – May 3 tổ – Đế – Gò 1 tổ) &amp; 4 Phòng LAB
+            <p className="font-greeting mt-1 text-lg font-bold tracking-wide text-[#008744] sm:text-xl">
+              {greeting.emoji} Kính chào <span className="text-[#ea580c]">{me?.fullName || "Ban Giám đốc"}</span>, {greeting.wish}
             </p>
           </div>
         </div>
@@ -271,7 +272,7 @@ export default function DashboardPage() {
         <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-xl border border-[#e2e8f0] px-3 py-2 text-xs outline-none focus:border-[#008744]" />
         <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-xl border border-[#e2e8f0] px-3 py-2 text-xs outline-none focus:border-[#008744]" />
         <select value={workshopId} onChange={(e) => setWorkshopId(e.target.value)} className="rounded-xl border border-[#e2e8f0] px-3 py-2 text-xs font-semibold outline-none focus:border-[#008744]">
-          <option value="">Tất cả 6 khâu QA</option>
+          <option value="">Tất cả khu vực QA</option>
           {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name} (KPI ≤ {w.defectTargetPct}%)</option>)}
         </select>
         <select value={styleCode} onChange={(e) => setStyleCode(e.target.value)} className="rounded-xl border border-[#e2e8f0] px-3 py-2 text-xs font-semibold outline-none focus:border-[#008744]">
@@ -369,7 +370,7 @@ export default function DashboardPage() {
       {/* Charts */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
-          <h3 className="text-sm font-bold text-[#0f172a]">Tỉ lệ lỗi 6 Khâu vs KPI Chuỗi (≤2% / ≤5%)</h3>
+          <h3 className="text-sm font-bold text-[#0f172a]">Tỉ lệ lỗi các Khu vực vs KPI Chuỗi (≤2% / ≤5%)</h3>
           <p className="text-xs text-[#64748b]">Cột xanh: đạt KPI · Cột đỏ: vượt KPI · Đường cam nét đứt: mục tiêu</p>
           <EChartBox option={workshopOption} className="h-[270px] 2xl:h-[330px]" />
         </div>

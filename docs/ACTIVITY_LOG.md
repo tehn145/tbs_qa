@@ -142,6 +142,32 @@
   - `npm test`: **PASS** (`6/6` tests).
   - `npm run build`: **PASS** (`41/41` routes compiled, 0 lỗi).
 
+## `[2026-12-21]` — Nâng cấp nhanh UX Welcome/Login/Dashboard, Mã lỗi đầy đủ, Hồ sơ Đổi mật khẩu & Trang Giới thiệu 2027
+
+### 1. Các hạng mục đã hoàn thành
+- **Welcome (`/`):** Bỏ thanh tiến độ và dòng đếm ngược `"Tự động chuyển sang Đăng nhập sau..."` (giữ hiệu ứng viết tay 10s + tự chuyển trang im lặng + nút `"Đăng nhập ngay"`); thống nhất địa chỉ tiếng Việt **`5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh`** toàn hệ thống.
+- **Đăng nhập (`/login`):** Bỏ nhãn `"15 tài khoản cấp phát"`, dòng `"Điều hướng tự động theo đúng vai trò..."` và danh sách chọn nhanh tài khoản; thay bằng **Quality Pulse Animated Showcase** (sóng telemetry + marquee chỉ tiêu chất lượng); thay ảnh trụ sở cũ dính chữ `"ECOSTEP VIETNAM"` bằng [hq-campus-tbs.jpg](file:///d:/tbs_qc/public/images/hq-campus-tbs.jpg) mang biển hiệu **`TBS GROUP`**.
+- **Header & Dashboard (`AppShell.tsx`, `dashboard/page.tsx`):**
+  - Thêm đồng hồ **ngày giờ thực tế** (`formatLiveClockVi`) đặt ngay trước chip `Online` & nút `Cảnh báo`.
+  - Lời chào tự động theo buổi (`sáng / trưa / chiều / tối`) bằng phông viết tay tiếng Việt **`Dancing Script`** (`subsets: ["latin", "vietnamese"]`).
+  - Bỏ cụm `"6 khâu..."` trên Dashboard và `/qc-check`.
+- **Mở rộng đầy đủ Mã lỗi & Lọc nhanh (`/qc-check`, `seed-data.ts`, `store.ts`):**
+  - Bổ sung các mã lỗi còn thiếu từ Excel (`V18–V20`, `C14–C20`, `I19–I21`, `M22–M29`, `D13–D16`, `G23–G26`) kèm mô tả `"Lỗi khác"` cho từng khâu.
+  - Tự động sync bổ sung mã lỗi mới trong `readStore()` (không làm mất phiếu cũ); tự reset bộ lọc khi đổi xưởng; hỗ trợ tab lọc chéo danh mục & ô tìm kiếm nhanh mã lỗi.
+- **Hồ sơ & Đổi mật khẩu (`/profile`, `/api/auth/change-password`, `/api/admin/users/password`, `/admin`):**
+  - Mọi tài khoản tự đổi mật khẩu tại `/profile` (có link trực tiếp từ avatar sidebar).
+  - Mật khẩu đổi mới được mã hóa **AES-256-GCM** (`passwordEnc`, tách khỏi `SafeUser`), **CHỈ `ADMIN`** mới xem được qua nút **Xem** và **Reset** về mật khẩu gốc (`Tbs@2026`); mọi thao tác đều ghi vào `auditLogs`.
+- **Trang Giới thiệu, Quy trình & Mục tiêu 2027 (`/overview`):**
+  - Banner lễ hội chào mừng **Tết Nguyên Đán 2027 / Tết Dương lịch 2027 / Giáng sinh 2026** ([event-tet-2027.jpg](file:///d:/tbs_qc/public/images/event-tet-2027.jpg)) kèm đếm ngược ngày.
+  - Hồ sơ Trụ sở chính TBS Group, sơ đồ 6 bước **Quy trình HTQLCL & Xử lý lỗi OK/NG** từ Excel, KPI Mục tiêu 2027 và Lộ trình Q1–Q4/2027.
+
+### 2. Trạng thái kiểm thử
+- `npm run typecheck`: **PASS** (0 lỗi).
+- `npm test`: **PASS** (`6/6` tests).
+- `npm run build` (`next@15.5.31`): **PASS** (`45/45` routes compiled).
+- Smoke Test Backend (`132` mã lỗi auto-merge + đổi mật khẩu + `DIRECTOR` bị chặn `403` + `ADMIN` xem & reset về `Tbs@2026`): **PASS**.
+- Live UI Verification (`/` → `/login` → `/dashboard` → `/overview` → `/admin` → `/profile`): **PASS** (0 console error, 0 lỗi 404).
+
 ---
 
 ### 3. Việc tiếp theo cần làm

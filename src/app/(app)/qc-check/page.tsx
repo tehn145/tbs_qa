@@ -53,6 +53,7 @@ export default function QcCheckPage() {
   const [photos, setPhotos] = useState<EvidencePhoto[]>([]);
   const [notes, setNotes] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
+  const [defectSearch, setDefectSearch] = useState("");
 
   // Smart reminder & modals
   const [criticalPoints, setCriticalPoints] = useState<StyleCriticalPoint[]>([]);
@@ -84,6 +85,12 @@ export default function QcCheckPage() {
     }
   }, [master, user, workshopId, lineId, stageId]);
 
+  // Reset defect category & search whenever user switches workshop
+  useEffect(() => {
+    setActiveCategory("ALL");
+    setDefectSearch("");
+  }, [workshopId]);
+
   // Smart critical point lookup when styleCode changes
   useEffect(() => {
     const clean = styleCode.trim();
@@ -110,13 +117,20 @@ export default function QcCheckPage() {
 
   const filteredDefectCodes = useMemo(() => {
     const all = master?.defectCodes || [];
+    const q = defectSearch.trim().toLowerCase();
     return all.filter((d) => {
       if (!d.isActive) return false;
-      const wsMatch = d.applicableWorkshopIds.length === 0 || d.applicableWorkshopIds.includes(workshopId);
-      const catMatch = activeCategory === "ALL" || d.categoryId === activeCategory;
-      return wsMatch && catMatch;
+      // When "ALL", show defects for current workshop; when user clicks a specific category tab, show all defects of that category (supports cross-stage defects!)
+      const catMatch =
+        activeCategory === "ALL"
+          ? d.applicableWorkshopIds.length === 0 || d.applicableWorkshopIds.includes(workshopId)
+          : activeCategory === "ALL_GLOBAL"
+          ? true
+          : d.categoryId === activeCategory;
+      const searchMatch = !q || d.code.toLowerCase().includes(q) || d.name.toLowerCase().includes(q);
+      return catMatch && searchMatch;
     });
-  }, [master, workshopId, activeCategory]);
+  }, [master, workshopId, activeCategory, defectSearch]);
 
   const adjustDefect = useCallback((codeId: string, delta: number) => {
     const def = master?.defectCodes.find((d) => d.id === codeId);
@@ -225,7 +239,7 @@ export default function QcCheckPage() {
             <ClipboardCheck className="h-6 w-6 text-[#008744]" /> Báo cáo Kiểm soát Chất lượng QA
           </h1>
           <p className="text-sm text-[#475569]">
-            6 khâu Trung tâm Giày Mẫu (Đầu vào · Cắt · In/Ép · May 3 tổ · Đế · Gò 1 tổ) · Cho phép Allow Camera trực tiếp trên điện thoại
+            Kiểm soát chất lượng Trung tâm Giày Mẫu · Cho phép Allow Camera trực tiếp trên điện thoại
           </p>
         </div>
 
@@ -393,29 +407,47 @@ export default function QcCheckPage() {
               </div>
             </div>
 
-            {/* Category filter tabs */}
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveCategory("ALL")}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  activeCategory === "ALL" ? "bg-[#0f1e36] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                Tất cả lỗi khu vực
-              </button>
-              {master?.defectCategories.map((c) => (
+            {/* Category filter tabs + quick search */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setActiveCategory(c.id)}
+                  onClick={() => setActiveCategory("ALL")}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    activeCategory === c.id ? "bg-blue-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                    activeCategory === "ALL" ? "bg-[#008744] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
                   }`}
                 >
-                  {c.name}
+                  Lỗi khu vực này
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory("ALL_GLOBAL")}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    activeCategory === "ALL_GLOBAL" ? "bg-[#ea580c] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  Tất cả mã lỗi ({master?.defectCodes.length || 0})
+                </button>
+                {master?.defectCategories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveCategory(c.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      activeCategory === c.id ? "bg-[#0f172a] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={defectSearch}
+                onChange={(e) => setDefectSearch(e.target.value)}
+                placeholder="Tìm nhanh mã lỗi hoặc tên lỗi (VD: M22, C14, keo, ôdê, lỗi khác)..."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-[#008744] focus:ring-2 focus:ring-[#008744]/15"
+              />
             </div>
 
             {/* Defect cards grid */}

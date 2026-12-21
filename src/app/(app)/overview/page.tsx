@@ -1,0 +1,399 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Award,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  FlaskConical,
+  Gauge,
+  MapPin,
+  PartyPopper,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  XCircle,
+} from "lucide-react";
+import type { SafeUser } from "@/types/qms";
+
+interface EventPreset {
+  id: string;
+  label: string;
+  dateYmd: string;
+  badge: string;
+  headline: string;
+  subline: string;
+  message: string;
+}
+
+const UPCOMING_EVENTS: EventPreset[] = [
+  {
+    id: "tet-2027",
+    label: "Tết Nguyên Đán 2027",
+    dateYmd: "2027-02-06",
+    badge: "SỰ KIỆN NỔI BẬT · XUÂN 2027",
+    headline: "Chúc Mừng Năm Mới 2027 — Xuân An Khang & Thịnh Vượng",
+    subline: "Kính chúc Ban Lãnh đạo và toàn thể CBNV Trung tâm Giày Mẫu TBS Group một năm mới Sức khỏe · Thành công · Bứt phá chất lượng!",
+    message: "Cùng nhau chinh phục chuẩn mực Zero NQC và vươn tầm chất lượng quốc tế 2027.",
+  },
+  {
+    id: "new-year-2027",
+    label: "Tết Dương lịch 2027",
+    dateYmd: "2027-01-01",
+    badge: "CHÀO ĐÓN NĂM MỚI",
+    headline: "Happy New Year 2027 — Kiến Tạo Chuẩn Mực Chất Lượng Mới",
+    subline: "Khởi đầu hành trình số hóa QA & LAB toàn diện tại Trụ sở chính TBS Group.",
+    message: "Mỗi đôi giày mẫu chuẩn xác là lời cam kết uy tín với khách hàng toàn cầu.",
+  },
+  {
+    id: "xmas-2026",
+    label: "Giáng sinh 2026",
+    dateYmd: "2026-12-25",
+    badge: "MÙA LỄ HỘI 2026",
+    headline: "Giáng Sinh An Lành & Ấm Áp — Merry Christmas 2026",
+    subline: "Cảm ơn tập thể QA, LAB và các Tổ sản xuất đã nỗ lực bền bỉ trong suốt năm 2026.",
+    message: "Chúc đại gia đình TBS Group mùa Giáng sinh trọn vẹn niềm vui và bình an.",
+  },
+];
+
+const PROCESS_STEPS = [
+  {
+    step: "01",
+    title: "Tiếp nhận & Kiểm Đầu vào",
+    okFlow: "So màu Swatch & giày Develop → Kiểm vật tư/phụ liệu → Đạt chuẩn chuyển nhập kho & phát sản xuất.",
+    ngFlow: "Chuyển khu không đạt → Lập biên bản báo Công nghệ, Điều hành, QA → Xuất trả Nhà cung cấp.",
+    color: "from-[#008744] to-[#15803d]",
+  },
+  {
+    step: "02",
+    title: "Cắt · Lạng · Cán · In/Ép",
+    okFlow: "Kiểm dao/rập/SOP → Chặt, lạng, cán bạt, in lụa, thêu, ép Nosew → QCS phối đôi tập kết bán thành phẩm.",
+    ngFlow: "Loại bỏ chi tiết sai màu/lẹm/cháy → Báo tổ trưởng & QA lập tức khóa lỗi tại nguồn.",
+    color: "from-[#0f766e] to-[#008744]",
+  },
+  {
+    step: "03",
+    title: "May Mũ Giày (3 Tổ)",
+    okFlow: "QA kiểm soát theo 6 khung giờ ca chuẩn (M01–M29) → Xe đồng bộ chuyển qua công đoạn Đế/Gò.",
+    ngFlow: "Bỏ vào khu hàng không đạt → Sửa chữa lại hoặc đưa vào thống kê Tái chế / Block Rate.",
+    color: "from-[#15803d] to-[#f59e0b]",
+  },
+  {
+    step: "04",
+    title: "Đế · Bonding & LAB Test",
+    okFlow: "Mài đế, xử lý 258H, quét keo, UV & ép đế → 4 Phòng LAB (3.1, 3.2, T2, T3–T4) kiểm thử độ bám dính.",
+    ngFlow: "Mẫu LAB FAIL hoặc tách keo → Cảnh báo Smart Alert tức thì, dừng dán hàng loạt & mở CAP.",
+    color: "from-[#d97706] to-[#ea580c]",
+  },
+  {
+    step: "05",
+    title: "Gò · Lắp ráp & Hoàn thiện",
+    okFlow: "May Strobel → Gò mũi/gót/dán đế → Máy lạnh tháo phom → Vệ sinh, dò kim & đóng hộp chuẩn xuất.",
+    ngFlow: "Giày méo/nhăn/hở keo/dơ → Tách riêng sửa lại, kiểm tra lại 100% trước khi qua phòng kiểm hàng.",
+    color: "from-[#ea580c] to-[#c2410c]",
+  },
+  {
+    step: "06",
+    title: "Kiểm AQL · CFA & Xuất hàng",
+    okFlow: "QA kiểm AQL (ISO 2859-1) → Khách hàng kiểm CFA → Đạt chuẩn kéo băng keo, nhập kho & xuất hàng.",
+    ngFlow: "Lô FAIL → Trả về chuyền, phân tích 4M1E / 6 Sigma, lập CAP khắc phục triệt để phòng tái diễn.",
+    color: "from-[#008744] to-[#0f172a]",
+  },
+];
+
+const GOALS_2027 = [
+  { label: "Tỉ lệ lỗi Đầu vào / Cắt / In-Ép / Đế", value: "≤ 1.5%", sub: "Nâng từ ≤ 2% (RFT ≥ 98.5%)", tone: "green" },
+  { label: "Tỉ lệ lỗi May (3 tổ) & Gò (1 tổ)", value: "≤ 4.0%", sub: "Nâng từ ≤ 5% (RFT ≥ 96.0%)", tone: "green" },
+  { label: "Tỉ lệ Tái chế (Block Rate)", value: "≤ 1.5%", sub: "Kiểm soát chặt nguồn chủ quan", tone: "orange" },
+  { label: "Điểm hài lòng khách hàng (OV)", value: "≥ 4.7★", sub: "Năm 2026: 4.52★ (KPI ≥ 4.5★)", tone: "amber" },
+  { label: "Chi phí thu hồi (NO NQC)", value: "0", sub: "Tuyệt đối không phát sinh Claim lớn", tone: "green" },
+  { label: "Audit Chuỗi & 4 Phòng LAB", value: "GREEN / A", sub: "DPR: A · HRP: B→A · LAB: GREEN", tone: "green" },
+];
+
+const ROADMAP_2027 = [
+  { q: "Quý 1 / 2027", title: "Đồng bộ hóa Dữ liệu Cloud", desc: "Chuyển toàn bộ dữ liệu QA, CFA, LAB, CAP và ảnh Camera minh chứng lên Supabase Cloud & sao lưu tự động." },
+  { q: "Quý 2 / 2027", title: "Số hóa 100% Giấy tờ Xưởng Mẫu", desc: "Thay thế phiếu giấy tại 3 tổ May, 1 tổ Gò, 1 tổ In-Ép và Kho vật tư bằng điện thoại/tablet quét QR & PWA Offline." },
+  { q: "Quý 3 / 2027", title: "Ứng dụng 6 Sigma & AI Dự báo", desc: "Tự động cảnh báo sớm mã giày rủi ro cao dựa trên lịch sử lỗi 4M1E, Bonding LAB và kiểm soát biểu đồ p-Chart." },
+  { q: "Quý 4 / 2027", title: "Chuẩn hóa Mô hình Toàn Tập đoàn", desc: "Hoàn thiện bộ khung QA/LAB Trung tâm Giày Mẫu để nhân rộng tham chiếu cho các chi nhánh nhà máy TBS Group." },
+];
+
+function daysUntil(ymd: string): number {
+  const now = new Date();
+  const target = new Date(`${ymd}T00:00:00+07:00`);
+  const diff = Math.ceil((target.getTime() - now.getTime()) / 86400000);
+  return Math.max(0, diff);
+}
+
+export default function OverviewPage() {
+  const [me, setMe] = useState<SafeUser | null>(null);
+  const [eventId, setEventId] = useState<string>("tet-2027");
+
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setMe(d.user)).catch(() => {});
+  }, []);
+
+  const activeEvent = useMemo(
+    () => UPCOMING_EVENTS.find((e) => e.id === eventId) || UPCOMING_EVENTS[0],
+    [eventId]
+  );
+  const countdown = daysUntil(activeEvent.dateYmd);
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display flex items-center gap-2 text-2xl font-bold text-[#0f172a]">
+            <Building2 className="h-6 w-6 text-[#008744]" /> Giới thiệu · Quy trình &amp; Mục tiêu 2027
+          </h1>
+          <p className="text-sm text-[#475569]">
+            Cổng thông tin chung dành cho toàn thể cán bộ nhân viên Trụ sở chính — Trung tâm Giày Mẫu TBS Group.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {UPCOMING_EVENTS.map((ev) => (
+            <button
+              key={ev.id}
+              type="button"
+              onClick={() => setEventId(ev.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                eventId === ev.id
+                  ? "bg-[#008744] text-white shadow-xs"
+                  : "bg-white text-[#475569] ring-1 ring-[#e2e8f0] hover:bg-[#ecfdf5]"
+              }`}
+            >
+              {ev.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Festive Upcoming Holiday / Event Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-[#008744]/20 shadow-lg">
+        <img
+          src="/images/event-tet-2027.jpg"
+          alt="Banner chào mừng sự kiện Lễ Tết 2027 TBS Group"
+          className="h-[260px] w-full object-cover object-center sm:h-[300px]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#064e3b]/80 via-[#064e3b]/35 to-transparent" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-6 py-8 text-center text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fde68a]/40 bg-[#064e3b]/70 px-3.5 py-1 text-[11px] font-bold tracking-wider text-[#fde68a] backdrop-blur-sm">
+            <PartyPopper className="h-3.5 w-3.5" /> {activeEvent.badge}
+          </span>
+          <h2 className="font-greeting mt-3 max-w-3xl text-3xl font-bold text-[#fef3c7] drop-shadow-md sm:text-5xl">
+            {activeEvent.headline}
+          </h2>
+          <p className="mt-2.5 max-w-2xl text-xs font-medium text-white/95 sm:text-sm">
+            {activeEvent.subline}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold text-white backdrop-blur-md">
+              <CalendarDays className="h-4 w-4 text-[#fde68a]" />
+              {countdown > 0 ? `Còn ${countdown} ngày đến ${activeEvent.label}` : `Đang diễn ra: ${activeEvent.label}`}
+            </span>
+            <span className="hidden items-center gap-1.5 rounded-full bg-[#ea580c]/90 px-4 py-1.5 text-xs font-bold text-white sm:inline-flex">
+              <Sparkles className="h-3.5 w-3.5" /> {activeEvent.message}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Company Identity Card */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        <div className="relative overflow-hidden rounded-3xl border border-[#e2e8f0] bg-white shadow-xs lg:col-span-6">
+          <img
+            src="/images/hq-campus-tbs.jpg"
+            alt="Tòa nhà Trụ sở chính TBS Group"
+            className="h-full min-h-[260px] w-full object-cover object-center"
+          />
+          <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-[#0f172a]/90 via-[#0f172a]/50 to-transparent p-5 text-white">
+            <div className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-2.5 py-1">
+              <img src="/images/tbs-logo.png" alt="TBS Group" className="h-5 w-auto" />
+              <span className="text-[10px] font-extrabold text-[#008744]">TRỤ SỞ CHÍNH</span>
+            </div>
+            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-white/95">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+              5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-3xl border border-[#e2e8f0] bg-white p-6 shadow-xs lg:col-span-6">
+          <div>
+            <span className="rounded-full bg-[#ecfdf5] px-3 py-1 text-[11px] font-bold text-[#065f46]">
+              VỀ CHÚNG TÔI
+            </span>
+            <h2 className="font-display mt-3 text-xl font-bold text-[#0f172a] sm:text-2xl">
+              Trung tâm Giày Mẫu — TBS Group
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#475569]">
+              Là đơn vị đầu não trực thuộc Trụ sở chính TBS Group, Trung tâm Giày Mẫu đảm nhận nghiên cứu, phát triển mẫu mới (Proto / SMS / FIT / CFM), kiểm thử vật lý &amp; bám dính tại hệ thống <strong>4 Phòng LAB</strong> và thiết lập chuẩn mực chất lượng (QA / CFA / CAP / 6 Sigma) trước khi chuyển giao sản xuất đại trà cho các nhà máy chi nhánh (Lefaso, Kiên Giang 1/2, Long Xuyên, Mỹ Phong...).
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="flex items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                <img src="/images/deputy-director-white.jpg" alt="Bà Nguyễn Thị Tâm" className="h-12 w-12 rounded-full border border-[#008744]/30 bg-white object-cover object-top" />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-bold text-[#0f172a]">Bà Nguyễn Thị Tâm</div>
+                  <div className="truncate text-[10px] font-semibold text-[#008744]">PGĐ Quản lý Chất lượng WWW</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                <img src="/images/admin-profile.jpg" alt="Kĩ sư Ngô Kim Thành" className="h-12 w-12 rounded-full border border-[#ea580c]/30 bg-white object-cover object-center" />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-bold text-[#0f172a]">Kĩ sư Ngô Kim Thành</div>
+                  <div className="truncate text-[10px] font-semibold text-[#ea580c]">Admin · Kĩ sư AI QMS</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center">
+            <div>
+              <div className="text-lg font-extrabold text-[#008744]">3 May · 1 Gò</div>
+              <div className="text-[10px] font-medium text-[#64748b]">Cấu trúc tinh gọn</div>
+            </div>
+            <div>
+              <div className="text-lg font-extrabold text-[#ea580c]">4 Phòng LAB</div>
+              <div className="text-[10px] font-medium text-[#64748b]">3.1 · 3.2 · T2 · T3–T4</div>
+            </div>
+            <div>
+              <div className="text-lg font-extrabold text-[#0f172a]">ISO AQL</div>
+              <div className="text-[10px] font-medium text-[#64748b]">6 Sigma &amp; CAPA</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Quality & Defect Process Flow (from QUY TRÌNH TỔNG QUAN HTQLCL.xlsx) */}
+      <section className="rounded-3xl border border-[#e2e8f0] bg-white p-5 shadow-xs sm:p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0f172a]">
+              <ShieldCheck className="h-5 w-5 text-[#008744]" /> Quy trình Kiểm soát Chất lượng &amp; Xử lý Lỗi (HTQLCL)
+            </h2>
+            <p className="text-xs text-[#475569]">
+              Chuẩn hóa từ tài liệu chính thức <strong>QUY TRÌNH TỔNG QUAN HTQLCL</strong> — tách bạch rõ luồng Đạt (OK) và Không đạt (NG / Tái chế / CAP).
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#f8fafc] px-3 py-1 text-[11px] font-bold text-[#475569] ring-1 ring-slate-200">
+            <span className="inline-flex items-center gap-1 text-[#008744]"><CheckCircle2 className="h-3.5 w-3.5" /> OK</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 text-[#dc2626]"><XCircle className="h-3.5 w-3.5" /> NG</span>
+          </span>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {PROCESS_STEPS.map((st) => (
+            <div key={st.step} className="flex flex-col rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-4 transition hover:border-[#008744]/40 hover:bg-white hover:shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${st.color} text-xs font-extrabold text-white shadow-sm`}>
+                  {st.step}
+                </span>
+                <h3 className="font-display text-sm font-bold text-[#0f172a]">{st.title}</h3>
+              </div>
+              <div className="mt-3 space-y-2 text-xs">
+                <div className="flex items-start gap-2 rounded-xl bg-[#ecfdf5]/80 p-2.5 text-[#065f46]">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#008744]" />
+                  <span>{st.okFlow}</span>
+                </div>
+                <div className="flex items-start gap-2 rounded-xl bg-[#fef2f2]/80 p-2.5 text-[#991b1b]">
+                  <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#dc2626]" />
+                  <span>{st.ngFlow}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 2027 Strategic Goals & Roadmap */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        <div className="rounded-3xl border border-[#e2e8f0] bg-white p-6 shadow-xs lg:col-span-6">
+          <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0f172a]">
+            <Target className="h-5 w-5 text-[#ea580c]" /> Mục tiêu Chất lượng 2027
+          </h2>
+          <p className="mt-1 text-xs text-[#475569]">Định hướng nâng chuẩn toàn hệ thống vượt ngưỡng KPI 2026.</p>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {GOALS_2027.map((g) => (
+              <div key={g.label} className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+                <div className="text-[11px] font-semibold text-[#475569]">{g.label}</div>
+                <div
+                  className={`mt-1 text-2xl font-extrabold tabular-nums ${
+                    g.tone === "orange" ? "text-[#ea580c]" : g.tone === "amber" ? "text-[#d97706]" : "text-[#008744]"
+                  }`}
+                >
+                  {g.value}
+                </div>
+                <div className="mt-0.5 text-[10px] font-medium text-[#64748b]">{g.sub}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#e2e8f0] bg-white p-6 shadow-xs lg:col-span-6">
+          <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0f172a]">
+            <TrendingUp className="h-5 w-5 text-[#008744]" /> Lộ trình Chuyển đổi số QA/LAB 2027
+          </h2>
+          <p className="mt-1 text-xs text-[#475569]">Các cột mốc trọng tâm trong năm tài chính 2027.</p>
+
+          <div className="mt-4 space-y-3">
+            {ROADMAP_2027.map((item, idx) => (
+              <div key={item.q} className="flex gap-3 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#008744] text-xs font-extrabold text-white">
+                  Q{idx + 1}
+                </span>
+                <div>
+                  <div className="text-[10px] font-bold tracking-wider text-[#ea580c] uppercase">{item.q}</div>
+                  <div className="text-sm font-bold text-[#0f172a]">{item.title}</div>
+                  <p className="mt-0.5 text-xs text-[#475569]">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Quick Action Portal */}
+      <section className="rounded-3xl bg-gradient-to-r from-[#008744] via-[#15803d] to-[#0f172a] p-6 text-white shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#fde68a]">
+              <Award className="h-4 w-4" /> TRUY CẬP NHANH PHÂN HỆ
+            </div>
+            <h3 className="font-display mt-1 text-xl font-bold">
+              Sẵn sàng bắt đầu ca làm việc hôm nay{me ? `, ${me.fullName}` : ""}?
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(me?.role === "ADMIN" || me?.role === "DIRECTOR") && (
+              <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#065f46] shadow-sm hover:bg-[#ecfdf5]">
+                <Gauge className="h-4 w-4" /> Dashboard Điều hành <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA") && (
+              <Link href="/qc-check" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
+                <CheckCircle2 className="h-4 w-4" /> Báo cáo QA
+              </Link>
+            )}
+            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA_LAB" || me?.labAccess) && (
+              <Link href="/lab" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
+                <FlaskConical className="h-4 w-4" /> LAB Testing
+              </Link>
+            )}
+            <Link href="/profile" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
+              <Users className="h-4 w-4" /> Hồ sơ &amp; Đổi mật khẩu
+            </Link>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

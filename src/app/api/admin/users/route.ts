@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromCookies, hashPassword, isAdmin, isExecutive, toActorSnapshot, toSafeUser } from "@/lib/auth";
+import {
+  DEFAULT_USER_PASSWORD,
+  encryptPasswordForAdmin,
+  getSessionFromCookies,
+  hashPassword,
+  isAdmin,
+  isExecutive,
+  toActorSnapshot,
+  toSafeUser,
+} from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
 import type { UserRole } from "@/types/qms";
 
@@ -76,6 +85,8 @@ export async function POST(req: Request) {
     title: parsed.data.title?.trim() || "",
     email: parsed.data.email.trim().toLowerCase(),
     passwordHash: hashPassword(parsed.data.password),
+    passwordEnc: encryptPasswordForAdmin(parsed.data.password),
+    passwordChangedAt: null,
     role: parsed.data.role as UserRole,
     workshopIds: parsed.data.workshopIds,
     canCfa: parsed.data.canCfa ?? parsed.data.role === "ADMIN",
@@ -107,6 +118,7 @@ export async function PATCH(req: Request) {
 
   const body = (await req.json()) as {
     id: string;
+    action?: "RESET_PASSWORD";
     isActive?: boolean;
     role?: UserRole;
     workshopIds?: string[];
@@ -116,13 +128,31 @@ export async function PATCH(req: Request) {
   const user = state.users.find((u) => u.id === body.id);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
+  const actor = toActorSnapshot(session);
+
+  if (body.action === "RESET_PASSWORD") {
+    user.passwordHash = hashPassword(DEFAULT_USER_PASSWORD);
+    user.passwordEnc = encryptPasswordForAdmin(DEFAULT_USER_PASSWORD);
+    user.passwordChangedAt = null;
+    appendAuditLog(state, {
+      entityType: "USER",
+      entityId: user.id,
+      action: "RESET_PASSWORD",
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      reason: `Admin đặt lại mật khẩu gốc (${DEFAULT_USER_PASSWORD}) cho tài khoản ${user.email}`,
+    });
+    persistStore(state);
+    return NextResponse.json({ user: toSafeUser(user), resetTo: DEFAULT_USER_PASSWORD });
+  }
+
   const before = { isActive: user.isActive, role: user.role, workshopIds: user.workshopIds, canCfa: user.canCfa };
   if (typeof body.isActive === "boolean") user.isActive = body.isActive;
   if (body.role) user.role = body.role;
   if (Array.isArray(body.workshopIds)) user.workshopIds = body.workshopIds;
   if (typeof body.canCfa === "boolean") user.canCfa = body.canCfa;
 
-  const actor = toActorSnapshot(session);
   appendAuditLog(state, {
     entityType: "USER",
     entityId: user.id,

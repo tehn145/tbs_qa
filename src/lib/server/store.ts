@@ -30,7 +30,25 @@ export function readStore(): QmsDatabaseState {
       const raw = fs.readFileSync(DATA_FILE, "utf8");
       const parsed = JSON.parse(raw) as QmsDatabaseState;
       if (parsed && parsed.version === 2 && Array.isArray(parsed.capItems) && Array.isArray(parsed.labTests)) {
+        // Non-destructively sync newly added defect codes & updated category names from seed
+        const seed = createSeedState();
+        let dirty = false;
+        const existingCodeIds = new Set(parsed.defectCodes.map((d) => d.id));
+        for (const sd of seed.defectCodes) {
+          if (!existingCodeIds.has(sd.id)) {
+            parsed.defectCodes.push(sd);
+            dirty = true;
+          }
+        }
+        for (const sc of seed.defectCategories) {
+          const cur = parsed.defectCategories.find((c) => c.id === sc.id);
+          if (cur && cur.name !== sc.name) {
+            cur.name = sc.name;
+            dirty = true;
+          }
+        }
         globalThis.__tbsQmsMemoryStoreV2 = parsed;
+        if (dirty) persistStore(parsed);
         return parsed;
       }
     }

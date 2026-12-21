@@ -88,4 +88,12 @@
 
 ---
 
+### `[2026-12-21]` - Ảnh trụ sở cũ dính chữ `"ECOSTEP VIETNAM"` & thiếu mã lỗi Excel / lọc chéo công đoạn ở `/qc-check`
+- **Mô tả lỗi:** Ảnh `hq-campus.png` lấy từ mockup Stitch mang biển hiệu sai `"ECOSTEP VIETNAM"` (không phải `TBS GROUP`). Một số mã lỗi trong sheet `CẮT-IN ÉP`, `MAY LINE 1+2`, `GÒ` và lỗi khác của Đầu vào/In-Ép/Đế Bonding còn thiếu; đồng thời bấm tab danh mục khác trên `/qc-check` bị lọc rỗng do ràng buộc cứng `workshopId`.
+- **Nguyên nhân gốc:** Chưa kiểm tra trực quan biển hiệu trên ảnh mockup; chưa đối chiếu đủ toàn bộ dòng mã lỗi trong `CÓ ĐẦY ĐỦ MÃ LỖI VÀ KPI LỖI.xlsx`.
+- **Cách sửa:** Tạo lại ảnh trụ sở [hq-campus-tbs.jpg](file:///d:/tbs_qc/public/images/hq-campus-tbs.jpg) mang biển **`TBS GROUP`** sắc nét; bổ sung đầy đủ mã lỗi (`V18–V20`, `C14–C20`, `I19–I21`, `M22–M29`, `D13–D16`, `G23–G26`), thêm cơ chế auto-merge trong `readStore()`, tự reset bộ lọc khi đổi xưởng, cho phép lọc chéo danh mục + ô tìm nhanh mã lỗi trên `/qc-check`.
+- **Quy tắc bắt buộc để không bao giờ tái phạm:** Luôn mở xem trực quan mọi ảnh bên ngoài trước khi đưa lên giao diện chính; mọi bảng danh mục lỗi phải có ô tìm kiếm nhanh và mã `"Lỗi khác"` rõ ràng ở từng khâu.
+
+---
+
 *(Các lỗi mới phát sinh trong quá trình khởi tạo code, kiểm thử và triển khai sẽ được bổ sung liên tục phía dưới theo đúng cấu trúc trên.)*

@@ -1,6 +1,6 @@
 # BÁO CÁO TRÌNH BÀY BAN GIÁM ĐỐC
 ## HỆ THỐNG QUẢN LÝ CHẤT LƯỢNG (QMS) — TBS GROUP
-### Đơn vị áp dụng: **Trụ sở chính — Trung tâm Giày Mẫu** (5A Xuyên Á, Phường Dĩ An, TP.HCM)
+### Đơn vị áp dụng: **Trụ sở chính — Trung tâm Giày Mẫu** (5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh)
 
 > **Ngày báo cáo:** `19/12/2026`  
 > **Phiên bản hệ thống:** `v1.1` (Bản Demo hoạt động đầy đủ — Sẵn sàng triển khai Vercel + Supabase + Gemini AI)  

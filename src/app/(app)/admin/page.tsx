@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, History, Plus, Settings, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Users } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
 import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
@@ -30,6 +30,43 @@ export default function AdminPage() {
 
   const [newUser, setNewUser] = useState({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" as UserRole });
   const [feedback, setFeedback] = useState("");
+  const [revealedPass, setRevealedPass] = useState<Record<string, string>>({});
+
+  const revealPassword = async (u: UserWithStats) => {
+    if (revealedPass[u.id]) {
+      setRevealedPass((prev) => {
+        const next = { ...prev };
+        delete next[u.id];
+        return next;
+      });
+      return;
+    }
+    const res = await fetch(`/api/admin/users/password?userId=${encodeURIComponent(u.id)}`);
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error || "Không thể xem mật khẩu.");
+      return;
+    }
+    setRevealedPass((prev) => ({ ...prev, [u.id]: json.password }));
+    loadAll(me?.role);
+  };
+
+  const resetToDefaultPassword = async (u: UserWithStats) => {
+    if (!window.confirm(`Đặt lại mật khẩu gốc (Tbs@2026) cho tài khoản ${u.fullName}?`)) return;
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: u.id, action: "RESET_PASSWORD" }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error || "Không thể đặt lại mật khẩu.");
+      return;
+    }
+    setRevealedPass((prev) => ({ ...prev, [u.id]: json.resetTo || "Tbs@2026" }));
+    setFeedback(`Đã khôi phục mật khẩu gốc (${json.resetTo || "Tbs@2026"}) cho ${u.fullName}!`);
+    loadAll(me?.role);
+  };
 
   const loadAll = useCallback(async (role?: UserRole) => {
     const [uRes, mRes] = await Promise.all([fetch("/api/admin/users"), fetch("/api/master")]);
@@ -96,7 +133,7 @@ export default function AdminPage() {
 
         <div className="flex rounded-xl bg-white p-1 ring-1 ring-[#e2e8f0]">
           <button onClick={() => setTab("USERS")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "USERS" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
-            <Users className="h-3.5 w-3.5" /> 15 Tài khoản cấp phát
+            <Users className="h-3.5 w-3.5" /> {users.length || 15} Tài khoản cấp phát
           </button>
           {isAdmin && (
             <button onClick={() => setTab("AUDIT")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "AUDIT" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
@@ -104,7 +141,7 @@ export default function AdminPage() {
             </button>
           )}
           <button onClick={() => setTab("MASTER")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "MASTER" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
-            <Settings className="h-3.5 w-3.5" /> 6 Khâu Xưởng Mẫu
+            <Settings className="h-3.5 w-3.5" /> Cấu trúc Xưởng Mẫu
           </button>
         </div>
       </div>
@@ -143,6 +180,7 @@ export default function AdminPage() {
                     <th className="px-4 py-3 text-right">QA / CFA / LAB / CAP</th>
                     <th className="px-4 py-3 text-right">RFT TB</th>
                     <th className="px-4 py-3 text-center">Bất thường</th>
+                    {isAdmin && <th className="px-4 py-3 text-center">Mật khẩu (Admin)</th>}
                     <th className="px-4 py-3 text-center">Trạng thái</th>
                   </tr>
                 </thead>
@@ -184,6 +222,40 @@ export default function AdminPage() {
                           </span>
                         ) : "0"}
                       </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            {revealedPass[u.id] ? (
+                              <span className="rounded bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#92400e]">
+                                {revealedPass[u.id]}
+                              </span>
+                            ) : (
+                              <span className={`text-[10px] font-bold ${u.passwordChangedAt ? "text-[#008744]" : "text-slate-400"}`}>
+                                {u.passwordChangedAt ? "Đã đổi riêng" : "Gốc"}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => revealPassword(u)}
+                                title={revealedPass[u.id] ? "Ẩn mật khẩu" : "Xem mật khẩu hiện tại"}
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-[#0f172a] hover:bg-slate-50"
+                              >
+                                {revealedPass[u.id] ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                                {revealedPass[u.id] ? "Ẩn" : "Xem"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => resetToDefaultPassword(u)}
+                                title="Đặt lại về mật khẩu gốc (Tbs@2026)"
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-[#ea580c]/30 bg-[#fff7ed] px-2 py-1 text-[10px] font-bold text-[#c2410c] hover:bg-[#ffedd5]"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Reset
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-center">
                         {isAdmin && u.id !== me?.id ? (
                           <button onClick={() => toggleActive(u)} className={`rounded-full px-3 py-1 text-[11px] font-bold ${u.isActive ? "bg-[#ecfdf5] text-[#065f46]" : "bg-rose-100 text-rose-700"}`}>

@@ -35,6 +35,8 @@ export interface UserRecord {
   title?: string;
   email: string;
   passwordHash: string;
+  passwordEnc?: string; // AES-256-GCM encrypted vault strictly for Admin-only recovery
+  passwordChangedAt?: string | null;
   role: UserRole;
   workshopIds: string[];
   canCfa?: boolean;
@@ -57,6 +59,7 @@ export interface SafeUser {
   labAccess?: boolean;
   avatarUrl?: string;
   isActive: boolean;
+  passwordChangedAt?: string | null;
   lastLoginAt?: string | null;
   createdAt: string;
 }
@@ -339,7 +342,16 @@ export interface AuditLogEntry {
   id: string;
   entityType: "QC" | "CFA" | "CRITICAL" | "CLAIM" | "CAP" | "RECYCLE" | "LAB" | "USER" | "MASTER" | "AUTH" | "SETTING" | "EXPORT";
   entityId: string;
-  action: "CREATE" | "UPDATE" | "SOFT_DELETE" | "LOGIN" | "EXPORT" | "RESOLVE";
+  action:
+    | "CREATE"
+    | "UPDATE"
+    | "SOFT_DELETE"
+    | "LOGIN"
+    | "EXPORT"
+    | "RESOLVE"
+    | "CHANGE_PASSWORD"
+    | "RESET_PASSWORD"
+    | "REVEAL_PASSWORD";
   actorId: string;
   actorName: string;
   actorRole: UserRole;

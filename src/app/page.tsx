@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, MapPin, Sparkles } from "lucide-react";
+import { ArrowRight, MapPin } from "lucide-react";
 
 export default function WelcomePage() {
   const router = useRouter();
-  const [seconds, setSeconds] = useState(10);
 
   const goLogin = () => {
     try {
@@ -23,9 +22,6 @@ export default function WelcomePage() {
     } catch {
       // ignore
     }
-    const interval = setInterval(() => {
-      setSeconds((s) => (s > 1 ? s - 1 : 0));
-    }, 1000);
     const redirectTimer = setTimeout(() => {
       try {
         sessionStorage.setItem("tbs_welcome_seen", "1");
@@ -36,7 +32,6 @@ export default function WelcomePage() {
     }, 10000);
 
     return () => {
-      clearInterval(interval);
       clearTimeout(redirectTimer);
     };
   }, [router]);
@@ -177,19 +172,8 @@ export default function WelcomePage() {
           </div>
         </div>
 
-        {/* 10s Progress & CTA */}
+        {/* CTA */}
         <div className="fade-up-3 flex w-full max-w-sm flex-col items-center gap-3">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-            <div className="welcome-progress-bar h-full rounded-full bg-gradient-to-r from-[#008744] via-[#f59e0b] to-[#ea580c]" />
-          </div>
-
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#475569]">
-            <Sparkles className="h-3.5 w-3.5 text-[#f59e0b]" />
-            <span className="tabular-nums">
-              Tự động chuyển sang Đăng nhập sau <strong>{seconds} giây</strong>...
-            </span>
-          </div>
-
           <button
             type="button"
             onClick={goLogin}
@@ -204,7 +188,7 @@ export default function WelcomePage() {
       <footer className="relative z-10 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-[#475569]">
         <span className="inline-flex items-center gap-1">
           <MapPin className="h-3.5 w-3.5 text-[#008744]" />
-          5A Xuyên Á, Dĩ An Ward, Ho Chi Minh City
+          5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh
         </span>
         <span aria-hidden="true">·</span>
         <span>TBS Group Quality Excellence</span>

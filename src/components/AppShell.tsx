@@ -8,13 +8,16 @@ import {
   AlertTriangle,
   BarChart3,
   Bot,
+  Building2,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  Clock,
   FileSpreadsheet,
   FlaskConical,
   FolderKanban,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -29,6 +32,7 @@ import {
 } from "lucide-react";
 import type { SafeUser, SmartAlert } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
+import { formatLiveClockVi } from "@/lib/format";
 import { listOfflineQueue, removeOfflineItem } from "@/lib/offline-db";
 
 interface NavItem {
@@ -40,6 +44,8 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { href: "/overview", label: "Giới thiệu & Mục tiêu 2027", icon: Building2, section: "Thông tin & Sự kiện", check: () => true },
+
   { href: "/dashboard", label: "Dashboard Điều hành", icon: LayoutDashboard, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/rft-realtime", label: "RFT Phân xưởng", icon: Activity, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/six-sigma", label: "Phân tích 6 Sigma", icon: Gauge, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
@@ -57,7 +63,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/cfa-analytics", label: "Phân tích kiểm hàng", icon: BarChart3, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/ai-copilot", label: "AI Quality Copilot", icon: Bot, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
 
-  { href: "/admin", label: "Tài khoản & Audit Log", icon: ShieldCheck, section: "Quản trị hệ thống", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
+  { href: "/profile", label: "Hồ sơ & Đổi mật khẩu", icon: KeyRound, section: "Tài khoản & Quản trị", check: () => true },
+  { href: "/admin", label: "Tài khoản & Audit Log", icon: ShieldCheck, section: "Tài khoản & Quản trị", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
 ];
 
 export function AppShell({
@@ -79,12 +86,22 @@ export function AppShell({
   const [syncing, setSyncing] = useState(false);
   const [alerts, setAlerts] = useState<SmartAlert[]>([]);
   const [alertDrawer, setAlertDrawer] = useState(false);
+  const [liveClock, setLiveClock] = useState("");
+
+  useEffect(() => {
+    setLiveClock(formatLiveClockVi(new Date()));
+    const clockTimer = setInterval(() => {
+      setLiveClock(formatLiveClockVi(new Date()));
+    }, 1000);
+    return () => clearInterval(clockTimer);
+  }, []);
 
   const visibleNav = NAV_ITEMS.filter((i) => i.check(user));
   const sections = Array.from(new Set(visibleNav.map((i) => i.section)));
 
-  // Route guard for restricted roles
+  // Route guard for restricted roles (everyone can view /overview and /profile)
   useEffect(() => {
+    if (pathname === "/overview" || pathname === "/profile") return;
     if (user.role === "CLAIMS_MANAGER" && pathname !== "/claims") {
       router.replace("/claims");
     } else if (user.role === "QA" && ["/dashboard", "/admin", "/claims", "/ai-copilot", "/reports", "/cfa-analytics"].some((p) => pathname.startsWith(p))) {
@@ -208,7 +225,7 @@ export function AppShell({
           <img src="/images/tbs-logo.png" alt="TBS Group" className="h-8 w-auto shrink-0 object-contain" />
           <div className="min-w-0 border-l border-slate-200 pl-2.5 leading-tight">
             <div className="truncate text-xs font-extrabold text-[#0f172a]">QA · Giày Mẫu</div>
-            <div className="truncate text-[10px] font-medium text-[#475569]">5A Xuyên Á · Dĩ An</div>
+            <div className="truncate text-[10px] font-medium text-[#475569]">5A Đỗ Mười · Dĩ An</div>
           </div>
         </Link>
         <button className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 lg:hidden" onClick={() => setSidebarOpen(false)}>
@@ -265,7 +282,12 @@ export function AppShell({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-2.5 py-2 shadow-xs">
+        <Link
+          href="/profile"
+          onClick={() => setSidebarOpen(false)}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-2.5 py-2 shadow-xs transition hover:border-[#008744]/40 hover:bg-[#ecfdf5]/30"
+          title="Xem hồ sơ & Đổi mật khẩu"
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             {user.avatarUrl ? (
               <img
@@ -284,13 +306,18 @@ export function AppShell({
             </div>
           </div>
           <button
-            onClick={handleLogout}
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleLogout();
+            }}
             title="Đăng xuất"
             className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
           >
             <LogOut className="h-4 w-4" />
           </button>
-        </div>
+        </Link>
 
         <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-[#64748b]">
           <img src="/images/admin-profile.jpg" alt="Ngô Kim Thành" className="h-4 w-4 rounded-full bg-white object-cover object-center" />
@@ -312,31 +339,38 @@ export function AppShell({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64 2xl:pl-72">
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#e2e8f0] bg-white/95 px-4 backdrop-blur lg:px-6 2xl:px-8">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-[#e2e8f0] bg-white/95 px-4 py-2 backdrop-blur lg:px-6 2xl:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="touch-target flex items-center justify-center rounded-xl border border-[#e2e8f0] text-[#0f172a] lg:hidden"
+              className="touch-target flex shrink-0 items-center justify-center rounded-xl border border-[#e2e8f0] text-[#0f172a] lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <img src="/images/tbs-logo.png" alt="TBS Group" className="h-6 w-auto lg:hidden" />
-            <div className="hidden sm:block">
-              <div className="text-[11px] font-medium text-[#64748b]">
-                Trụ sở chính · 5A Xuyên Á, Dĩ An Ward, TP.HCM
+            <img src="/images/tbs-logo.png" alt="TBS Group" className="h-6 w-auto shrink-0 lg:hidden" />
+            <div className="hidden min-w-0 sm:block">
+              <div className="truncate text-[11px] font-medium text-[#64748b]">
+                Trụ sở chính · 5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh
               </div>
-              <div className="font-display text-sm font-bold text-[#0f172a]">
+              <div className="font-display truncate text-sm font-bold text-[#0f172a]">
                 Hệ thống QA Kiểm soát Chất lượng — Trung tâm Giày Mẫu TBS Group
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            {liveClock && (
+              <span className="hidden items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap text-[#0f172a] tabular-nums md:inline-flex">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[#008744]" />
+                {liveClock}
+              </span>
+            )}
+
             {offlineCount > 0 && (
               <button
                 onClick={runOfflineSync}
                 disabled={syncing || !online}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] px-3 py-1.5 text-xs font-bold text-[#92400e] ring-1 ring-[#f59e0b]/40"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#92400e] ring-1 ring-[#f59e0b]/40"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
                 {offlineCount} chờ sync
@@ -344,21 +378,21 @@ export function AppShell({
             )}
 
             <span
-              className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 sm:inline-flex ${
+              className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap ring-1 sm:inline-flex ${
                 online ? "bg-[#ecfdf5] text-[#065f46] ring-[#008744]/20" : "bg-[#fef2f2] text-[#991b1b] ring-rose-200"
               }`}
             >
-              {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              {online ? <Wifi className="h-3.5 w-3.5 shrink-0" /> : <WifiOff className="h-3.5 w-3.5 shrink-0" />}
               {online ? "Online" : "Offline"}
             </span>
 
             {(user.role === "ADMIN" || user.role === "DIRECTOR") && (
               <button
                 onClick={() => setAlertDrawer(true)}
-                className="relative inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 text-xs font-bold text-[#0f172a] hover:bg-[#f8fafc]"
+                className="relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 text-xs font-bold whitespace-nowrap text-[#0f172a] hover:bg-[#f8fafc]"
               >
-                <AlertTriangle className={`h-4 w-4 ${unresolvedAlerts.length > 0 ? "text-[#ea580c]" : "text-slate-400"}`} />
-                <span className="hidden md:inline">Cảnh báo</span>
+                <AlertTriangle className={`h-4 w-4 shrink-0 ${unresolvedAlerts.length > 0 ? "text-[#ea580c]" : "text-slate-400"}`} />
+                <span className="hidden lg:inline">Cảnh báo</span>
                 {unresolvedAlerts.length > 0 && (
                   <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#dc2626] px-1.5 text-[11px] font-bold text-white tabular-nums">
                     {unresolvedAlerts.length}
@@ -367,8 +401,8 @@ export function AppShell({
               </button>
             )}
 
-            <span className="hidden items-center gap-1.5 rounded-full bg-[#ecfdf5] px-3 py-1.5 text-xs font-bold text-[#065f46] md:inline-flex">
-              <Sparkles className="h-3.5 w-3.5 text-[#ea580c]" />
+            <span className="hidden items-center gap-1.5 rounded-full bg-[#ecfdf5] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#065f46] xl:inline-flex">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#ea580c]" />
               {ROLE_LABELS[user.role]}
             </span>
           </div>

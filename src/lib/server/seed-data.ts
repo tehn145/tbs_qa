@@ -119,19 +119,19 @@ export function createSeedState(): QmsDatabaseState {
     { id: "sg-la-3", workshopId: "ws-last", code: "LA-03", name: "Vệ sinh / Hoàn thiện & Đóng gói", sortOrder: 3, isActive: true },
   ];
 
-  // Defect categories matching Excel sheets 1:1
+  // Defect categories matching Excel sheets 1:1 (expanded with full codes from KPI & reference Excel)
   const defectCategories: DefectCategory[] = [
-    { id: "cat-input", code: "V", name: "Đầu vào — Vật tư & PL (V01–V17)", sortOrder: 1 },
-    { id: "cat-cut", code: "C", name: "Cắt + Lạng + Cán (C01–C13)", sortOrder: 2 },
-    { id: "cat-print", code: "I", name: "In - Ép (I01–I18)", sortOrder: 3 },
-    { id: "cat-stitch", code: "M", name: "May (M01–M21)", sortOrder: 4 },
-    { id: "cat-sole", code: "D", name: "Đế & Bonding (D01–D12)", sortOrder: 5 },
-    { id: "cat-last", code: "G", name: "Gò & Hoàn thiện (G01–G22)", sortOrder: 6 },
+    { id: "cat-input", code: "V", name: "Đầu vào — Vật tư & PL (V01–V20)", sortOrder: 1 },
+    { id: "cat-cut", code: "C", name: "Cắt + Lạng + Cán (C01–C20)", sortOrder: 2 },
+    { id: "cat-print", code: "I", name: "In - Ép - Thêu (I01–I21)", sortOrder: 3 },
+    { id: "cat-stitch", code: "M", name: "May (M01–M29)", sortOrder: 4 },
+    { id: "cat-sole", code: "D", name: "Đế & Bonding (D01–D16)", sortOrder: 5 },
+    { id: "cat-last", code: "G", name: "Gò & Hoàn thiện (G01–G26)", sortOrder: 6 },
   ];
 
-  // Exact defect codes imported from "CÁC LỖI VÀ MÃ LỖI MỚI NHẤT.xlsx" + "CÓ ĐẦY ĐỦ MÃ LỖI VÀ KPI LỖI.xlsx"
+  // Exact defect codes imported from "CÁC LỖI VÀ MÃ LỖI MỚI NHẤT.xlsx" + "CÓ ĐẦY ĐỦ MÃ LỖI VÀ KPI LỖI.xlsx" + reference sheets
   const defectCodes: DefectCode[] = [
-    // V01 - V17 (Vật tư & phụ liệu may)
+    // V01 - V20 (Vật tư & phụ liệu may / đầu vào)
     { id: "v01", categoryId: "cat-input", code: "V01", name: "Vật tư khác màu giày mẫu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "v02", categoryId: "cat-input", code: "V02", name: "Vật tư không đúng chủng loại", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "v03", categoryId: "cat-input", code: "V03", name: "Độ dày vật tư không đúng kích thước", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-input"], isActive: true },
@@ -149,8 +149,11 @@ export function createSeedState(): QmsDatabaseState {
     { id: "v15", categoryId: "cat-input", code: "V15", name: "Chỉ may không đúng NCU", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "v16", categoryId: "cat-input", code: "V16", name: "Kim không đúng NCU", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "v17", categoryId: "cat-input", code: "V17", name: "Lỗi vật tư khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-input"], isActive: true },
+    { id: "v18", categoryId: "cat-input", code: "V18", name: "Bán thành phẩm / mũ đầu vào ngược chi tiết, lẻ chân", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
+    { id: "v19", categoryId: "cat-input", code: "V19", name: "Mũ / vật tư đầu vào dính keo, dơ bẩn, trầy xước", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-input"], isActive: true },
+    { id: "v20", categoryId: "cat-input", code: "V20", name: "Lỗi đầu vào khác (ghi rõ mô tả ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-input"], isActive: true },
 
-    // C01 - C13 (Cắt + Lạng + Cán)
+    // C01 - C20 (Cắt + Lạng + Cán)
     { id: "c01", categoryId: "cat-cut", code: "C01", name: "Cắt vật tư khác màu / đôi", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-cut"], isActive: true },
     { id: "c02", categoryId: "cat-cut", code: "C02", name: "Cắt sai chủng loại, khác sớ, sai độ dày", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
     { id: "c03", categoryId: "cat-cut", code: "C03", name: "Cắt vật tư không đúng số lớp", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
@@ -164,8 +167,15 @@ export function createSeedState(): QmsDatabaseState {
     { id: "c11", categoryId: "cat-cut", code: "C11", name: "Cán pho mũi bong tróc, méo, lệch tâm định vị", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
     { id: "c12", categoryId: "cat-cut", code: "C12", name: "Cán bạt không đúng size, đúng mã", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
     { id: "c13", categoryId: "cat-cut", code: "C13", name: "Lỗi cắt/lạng khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c14", categoryId: "cat-cut", code: "C14", name: "Lạng các chi tiết bị lạng mất gốc", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c15", categoryId: "cat-cut", code: "C15", name: "Cán bạc chịu lực méo lệch", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c16", categoryId: "cat-cut", code: "C16", name: "Cán bạc không đúng size", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c17", categoryId: "cat-cut", code: "C17", name: "Cán bạc không đúng mã", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c18", categoryId: "cat-cut", code: "C18", name: "Cắt vật tư bị biến dạng sau chặt", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c19", categoryId: "cat-cut", code: "C19", name: "Dao chặt trượt / nở dao, chặt pho gót lẹm", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
+    { id: "c20", categoryId: "cat-cut", code: "C20", name: "Lỗi cắt / lạng / cán khác (ghi rõ ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-cut"], isActive: true },
 
-    // I01 - I18 (In-Ép)
+    // I01 - I21 (In-Ép-Thêu)
     { id: "i01", categoryId: "cat-print", code: "I01", name: "Khác màu giày mẫu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-print"], isActive: true },
     { id: "i02", categoryId: "cat-print", code: "I02", name: "In không đúng quy trình", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-print"], isActive: true },
     { id: "i03", categoryId: "cat-print", code: "I03", name: "Vệ sinh dơ, dính keo", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-print"], isActive: true },
@@ -184,8 +194,11 @@ export function createSeedState(): QmsDatabaseState {
     { id: "i16", categoryId: "cat-print", code: "I16", name: "Ép nhiệt độ không đúng", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-print"], isActive: true },
     { id: "i17", categoryId: "cat-print", code: "I17", name: "Ép bị cháy", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-print"], isActive: true },
     { id: "i18", categoryId: "cat-print", code: "I18", name: "Lỗi in-ép khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-print"], isActive: true },
+    { id: "i19", categoryId: "cat-print", code: "I19", name: "Thêu sai màu, bung chỉ, lệch vị trí thêu", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-print"], isActive: true },
+    { id: "i20", categoryId: "cat-print", code: "I20", name: "Phồng dộp / hở biên ép Nosew", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-print"], isActive: true },
+    { id: "i21", categoryId: "cat-print", code: "I21", name: "Lỗi In / Ép / Thêu khác (ghi rõ ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-print"], isActive: true },
 
-    // M01 - M21 (May — matched exact severity colors from KPI Excel: Red=Critical, Yellow=Major, Green=Minor)
+    // M01 - M29 (May — matched exact severity colors from KPI Excel + full M22-M27)
     { id: "m01", categoryId: "cat-stitch", code: "M01", name: "Khác màu giày mẫu / Đồng đôi khác màu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
     { id: "m02", categoryId: "cat-stitch", code: "M02", name: "May cự ly biên không đều, sụp mí, bỏ mũi", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
     { id: "m03", categoryId: "cat-stitch", code: "M03", name: "Dập, gấp biên không đều", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
@@ -207,8 +220,16 @@ export function createSeedState(): QmsDatabaseState {
     { id: "m19", categoryId: "cat-stitch", code: "M19", name: "Logo trang trí khác màu, bong tróc, sai kích cỡ", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
     { id: "m20", categoryId: "cat-stitch", code: "M20", name: "Ép méo lệch, ép bong tróc", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
     { id: "m21", categoryId: "cat-stitch", code: "M21", name: "Lỗi may khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m22", categoryId: "cat-stitch", code: "M22", name: "Ôdê bị lệch, lỗ ôdê không đều", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m23", categoryId: "cat-stitch", code: "M23", name: "Bung nút ôdê, lỏng nút ôdê", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m24", categoryId: "cat-stitch", code: "M24", name: "May tem nhãn sai tem / nhầm code", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m25", categoryId: "cat-stitch", code: "M25", name: "Ép méo lệch, bong tróc, phồng dộp", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m26", categoryId: "cat-stitch", code: "M26", name: "Sai logo", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m27", categoryId: "cat-stitch", code: "M27", name: "Lót nhăn đùn / dán hụt lót, tách lớp", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m28", categoryId: "cat-stitch", code: "M28", name: "Đỉnh gót cao thấp", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
+    { id: "m29", categoryId: "cat-stitch", code: "M29", name: "Lỗi may khác (ghi rõ ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-stitch"], isActive: true },
 
-    // D01 - D12 (Đế & Bonding)
+    // D01 - D16 (Đế & Bonding)
     { id: "d01", categoryId: "cat-sole", code: "D01", name: "Hở keo (Bonding gap)", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-sole"], isActive: true },
     { id: "d02", categoryId: "cat-sole", code: "D02", name: "Sót Ép & Sót chiếu UV", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
     { id: "d03", categoryId: "cat-sole", code: "D03", name: "Sót quét nước xử lý 258H", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
@@ -221,8 +242,12 @@ export function createSeedState(): QmsDatabaseState {
     { id: "d10", categoryId: "cat-sole", code: "D10", name: "Đế khác màu", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
     { id: "d11", categoryId: "cat-sole", code: "D11", name: "Lem keo, vệ sinh đế", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
     { id: "d12", categoryId: "cat-sole", code: "D12", name: "Lỗi đế khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
+    { id: "d13", categoryId: "cat-sole", code: "D13", name: "Tách keo đế - mũ (Bonding Fail LAB)", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-sole"], isActive: true },
+    { id: "d14", categoryId: "cat-sole", code: "D14", name: "Mài đế sót / lẹm đường mài", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
+    { id: "d15", categoryId: "cat-sole", code: "D15", name: "Đế cao su bọt khí / nứt / biến dạng", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
+    { id: "d16", categoryId: "cat-sole", code: "D16", name: "Lỗi đế / bonding khác (ghi rõ ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-sole"], isActive: true },
 
-    // G01 - G22 (Gò — matched exact severity colors from KPI Excel)
+    // G01 - G26 (Gò — matched exact severity colors from KPI Excel + missing G codes)
     { id: "g01", categoryId: "cat-last", code: "G01", name: "Khác màu giày mẫu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-last"], isActive: true },
     { id: "g02", categoryId: "cat-last", code: "G02", name: "May Strobel lệch định vị, sai bước chỉ, cữ ly biên", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-last"], isActive: true },
     { id: "g03", categoryId: "cat-last", code: "G03", name: "Định hình hụt lót gót", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-last"], isActive: true },
@@ -245,6 +270,10 @@ export function createSeedState(): QmsDatabaseState {
     { id: "g20", categoryId: "cat-last", code: "G20", name: "Logo trang trí khác màu, bong tróc, méo lệch", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-last"], isActive: true },
     { id: "g21", categoryId: "cat-last", code: "G21", name: "Giày lộn size, không đồng đôi", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-last"], isActive: true },
     { id: "g22", categoryId: "cat-last", code: "G22", name: "Lỗi gò khác", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-last"], isActive: true },
+    { id: "g23", categoryId: "cat-last", code: "G23", name: "Nhăn đùn lót", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-last"], isActive: true },
+    { id: "g24", categoryId: "cat-last", code: "G24", name: "Gò gót không đúng định vị phom", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-last"], isActive: true },
+    { id: "g25", categoryId: "cat-last", code: "G25", name: "Lem nước xử lý đế", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-last"], isActive: true },
+    { id: "g26", categoryId: "cat-last", code: "G26", name: "Lỗi gò / hoàn thiện khác (ghi rõ ở ghi chú)", defaultSeverity: "MINOR", applicableWorkshopIds: ["ws-last"], isActive: true },
   ];
 
   // ALL 15 REAL ACCOUNTS from "danh sách tài khoản cấp phát.txt"

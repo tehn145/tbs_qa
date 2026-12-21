@@ -67,6 +67,40 @@ export function currentWorkHourSlot(): string {
   return "16:30-17:30 (Tăng ca)";
 }
 
+export function getVietnameseGreeting(date: Date = new Date()): {
+  period: string;
+  wish: string;
+  emoji: string;
+} {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 11) {
+    return { period: "buổi sáng", wish: "chúc bạn buổi sáng tràn đầy năng lượng!", emoji: "☀️" };
+  }
+  if (hour >= 11 && hour < 13) {
+    return { period: "buổi trưa", wish: "chúc bạn buổi trưa thư giãn và hiệu quả!", emoji: "🌤️" };
+  }
+  if (hour >= 13 && hour < 18) {
+    return { period: "buổi chiều", wish: "chúc bạn buổi chiều làm việc thật suôn sẻ!", emoji: "🌇" };
+  }
+  return { period: "buổi tối", wish: "chúc bạn buổi tối an lành!", emoji: "🌙" };
+}
+
+export function formatLiveClockVi(date: Date = new Date()): string {
+  const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "short" }).format(date);
+  const dmy = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+  const time = new Intl.DateTimeFormat("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(date);
+  return `${weekday}, ${dmy} · ${time}`;
+}
+
 export function getRftStatus(
   rftPct: number,
   target = 95,

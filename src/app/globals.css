@@ -37,8 +37,74 @@ body {
   font-family: var(--font-display-vn), "Be Vietnam Pro", system-ui, sans-serif;
 }
 
+.font-greeting {
+  font-family: var(--font-greeting-vn), "Dancing Script", cursive;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Smooth animated waves & shimmer for Login Showcase Panel */
+@keyframes tbsFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes tbsPulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes tbsMarquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes tbsBarBeat {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-float-slow {
+  animation: tbsFloatSlow 4.2s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: tbsPulseRing 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-tbs-marquee {
+  display: flex;
+  width: max-content;
+  animation: tbsMarquee 18s linear infinite;
+}
+
+.animate-bar-beat {
+  transform-origin: bottom;
+  animation: tbsBarBeat 1.8s ease-in-out infinite;
 }
 
 /* Smooth enterprise scrollbar */
