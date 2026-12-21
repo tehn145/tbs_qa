@@ -27,6 +27,12 @@ export default function LoginPage() {
   // Enforce mandatory Welcome screen before Login on every fresh session/visit
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("timeout") === "1") {
+        setError("Phiên làm việc đã tự động đăng xuất sau 45 phút không có hoạt động.");
+        sessionStorage.setItem("tbs_welcome_seen", "1");
+        return;
+      }
       if (sessionStorage.getItem("tbs_welcome_seen") !== "1") {
         router.replace("/");
       }

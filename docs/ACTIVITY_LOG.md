@@ -168,6 +168,32 @@
 - Smoke Test Backend (`132` mã lỗi auto-merge + đổi mật khẩu + `DIRECTOR` bị chặn `403` + `ADMIN` xem & reset về `Tbs@2026`): **PASS**.
 - Live UI Verification (`/` → `/login` → `/dashboard` → `/overview` → `/admin` → `/profile`): **PASS** (0 console error, 0 lỗi 404).
 
+## `[2026-12-21]` — Triển khai v2.1 theo `NHIỆM VỤ CÔNG VIỆC.txt` & 16 File Thực tế trong `TBS-QA/`
+
+### 1. Hạng mục hoàn thành
+- **Tích hợp 100% dữ liệu từ `TBS-QA/` (đã thêm `TBS-QA/` & `NHIỆM VỤ CÔNG VIỆC.txt` vào `.gitignore`):**
+  - Cập nhật **15 MSNV thật** từ `danh sách nhân sự qlcl.xlsx` (`102611015` Ngô Kim Thành, `109307016` Nguyễn Thị Tâm, `102507015` Lê Trường Vũ, `102503035` Trần Hoài Bảo, `100705002` Vũ Thị Điệp, `311310043` Hà Thị Hiền, `102610002` Trần Thanh Oai, `109307017` Trần Thị Kim Thoa, cùng 7 nhân sự LAB).
+  - Bổ sung **9 mã lỗi CFM chuẩn `E01–E09`** của chị Hà Thị Hiền (`MÃ LỖI KIỂM GIÀY CFM CỦA HIỀN.xlsx`).
+  - Bổ sung **35 mã lỗi LAB chuẩn `WTM / ST / WH`** (`mã lỗi phòng lab.xlsx`).
+- **Tự động đăng xuất sau 45 phút không hoạt động & Audit Log mở rộng:**
+  - Component [IdleSessionGuard.tsx](file:///d:/tbs_qc/src/components/IdleSessionGuard.tsx) (đồng bộ đa tab qua `localStorage`, cảnh báo trước 1 phút, tự gọi `/api/auth/logout` với action `AUTO_LOGOUT`).
+  - Cookie phiên `maxAge = 45 phút`; ghi log đầy đủ: `LOGIN`, `LOGOUT`, `AUTO_LOGOUT`, `UPLOAD_PHOTO`, `CREATE`, `UPDATE`, `REMIND`, `RETEST`, `CHANGE_PASSWORD`, `RESET_PASSWORD`, `REVEAL_PASSWORD`.
+- **Phân quyền nghiêm ngặt "Ai chỉ làm việc của người đó" (`taskScope`):**
+  - **Admin (`Ngô Kim Thành`):** Toàn quyền + Audit Log chi tiết.
+  - **PGĐ (`Nguyễn Thị Tâm`):** Toàn quyền xem (`Read-only`).
+  - **TP LAB (`Lê Trường Vũ` — `LAB_MANAGER`):** Toàn quyền xem & quản lý riêng 4 phòng LAB + KPI 7 nhân viên LAB.
+  - **Trần Hoài Bảo (`CLAIMS_MANAGER`):** Claims + **Xem phiếu & Gửi nhắc nhở** riêng cho **anh Oai, chị Điệp, chị Hiền** (`/api/inspections/qc/[id]/remind`).
+  - **4 QA (`Điệp`, `Hiền`, `Oai`, `Thoa`):** Workspace chuyên biệt trong `/qc-check` (`Chặt/In/Ép/Thêu + Gia công/NM/Nosew`, `CFM E01–E09`, `Da/PU/Mesh + So màu + Cấp độ + % da xài được`, `May/Gò/Đế/TP + CFA`), hỗ trợ **ĐVT (`Đôi/Chiếc/Chi tiết/Tấm/Mét`)**, thêm **`Lỗi khác` tự nhập**, chụp cả **Ảnh Đạt & Ảnh Lỗi**, tự khóa đúng xưởng & phiếu cá nhân.
+  - **7 Nhân sự LAB (`Tân`, `Hải`, `Hằng`, `Long`, `Uyên`, `Hiệu`, `Hà`):** Màn nhập tối giản đúng việc từng người + **cơ chế Retest nhiều lần đến khi PASS** (`Long` Prop 65 Cd/Pb 3.2, `Uyên` 3.1 & Slip Test, `Hà` Compounds 3.1 & Đế nhập kho 3.4) + **tự động cộng KPI liên phòng cho anh Bùi Văn Hiệu**.
+- **Biểu đồ Dashboard mới:** Thêm biểu đồ **Kết quả Kiểm tra Theo Nhân sự QA (Điệp · Hiền · Oai · Thoa) — Đạt vs Không đạt**.
+- **Trung tâm tải 12 Mẫu Excel Tracking bắt buộc (`/api/export/tracking-template`):** Thiết kế theo đúng cột thực tế từ `TBS-QA/` cho từng nhân sự (`qa-diep`, `qa-hien`, `qa-oai`, `qa-thoa`, `lab-tan`, `lab-spec`, `lab-long`, `lab-uyen`, `lab-hieu`, `lab-ha`, `lab-all`, `claims`).
+
+### 2. Trạng thái kiểm thử v2.1
+- `npm run typecheck`: **PASS** (0 lỗi).
+- `npm test`: **PASS** (`6/6` tests).
+- `npm run build` (`next@15.5.31`): **PASS** (`46/46` routes compiled).
+- Comprehensive RBAC & Workflow Smoke Test (`8/8` nhóm kiểm thử — MSNV thật, `141` mã lỗi gồm `E01–E09` CFM, TP LAB `vu.lt` cô lập đúng phòng LAB, Bảo chỉ xem Oai/Điệp/Hiền + nhắc nhở, 4 QA chặn chéo khu vực `403`, Hải/Hằng chặn chéo hãng `403`, Long Prop 65 `FAIL -> Retest PASS`, tải mẫu `.xlsx` `200`, PGĐ Read-only `403`): **PASS**.
+
 ---
 
 ### 3. Việc tiếp theo cần làm

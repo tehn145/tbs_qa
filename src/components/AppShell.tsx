@@ -34,6 +34,7 @@ import type { SafeUser, SmartAlert } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
 import { formatLiveClockVi } from "@/lib/format";
 import { listOfflineQueue, removeOfflineItem } from "@/lib/offline-db";
+import { IdleSessionGuard } from "@/components/IdleSessionGuard";
 
 interface NavItem {
   href: string;
@@ -52,12 +53,12 @@ const NAV_ITEMS: NavItem[] = [
 
   { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
   { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || Boolean(u.canCfa) },
-  { href: "/lab", label: "LAB Testing (4 Phòng)", icon: FlaskConical, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA_LAB" || Boolean(u.labAccess) },
-  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role !== "CLAIMS_MANAGER" },
-  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role !== "CLAIMS_MANAGER" },
-  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role !== "CLAIMS_MANAGER" },
+  { href: "/lab", label: "LAB Testing (4 Phòng)", icon: FlaskConical, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "QA_LAB" },
+  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
+  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
+  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
   { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
-  { href: "/records", label: "Kho báo cáo & Phiếu", icon: FolderKanban, section: "Nghiệp vụ QA & LAB", check: (u) => u.role !== "CLAIMS_MANAGER" },
+  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
 
   { href: "/reports", label: "Báo cáo tổng hợp", icon: FileSpreadsheet, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/cfa-analytics", label: "Phân tích kiểm hàng", icon: BarChart3, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
@@ -99,17 +100,20 @@ export function AppShell({
   const visibleNav = NAV_ITEMS.filter((i) => i.check(user));
   const sections = Array.from(new Set(visibleNav.map((i) => i.section)));
 
-  // Route guard for restricted roles (everyone can view /overview and /profile)
+  // Strict per-person route guard: everyone can ONLY access their own assigned workspace (+ /overview & /profile)
   useEffect(() => {
     if (pathname === "/overview" || pathname === "/profile") return;
-    if (user.role === "CLAIMS_MANAGER" && pathname !== "/claims") {
+    if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records"].some((p) => pathname.startsWith(p))) {
       router.replace("/claims");
-    } else if (user.role === "QA" && ["/dashboard", "/admin", "/claims", "/ai-copilot", "/reports", "/cfa-analytics"].some((p) => pathname.startsWith(p))) {
-      router.replace("/qc-check");
-    } else if (user.role === "QA_LAB" && ["/dashboard", "/admin", "/claims", "/ai-copilot", "/reports", "/cfa-analytics"].some((p) => pathname.startsWith(p))) {
+    } else if ((user.role === "LAB_MANAGER" || user.role === "QA_LAB") && !pathname.startsWith("/lab")) {
       router.replace("/lab");
+    } else if (user.role === "QA") {
+      const qaForbidden = ["/dashboard", "/rft-realtime", "/six-sigma", "/admin", "/claims", "/lab", "/ai-copilot", "/reports", "/cfa-analytics"];
+      if (qaForbidden.some((p) => pathname.startsWith(p)) || (!user.canCfa && pathname.startsWith("/cfa-audit"))) {
+        router.replace("/qc-check");
+      }
     }
-  }, [user.role, pathname, router]);
+  }, [user.role, user.canCfa, pathname, router]);
 
   const refreshAlerts = useCallback(async () => {
     try {
@@ -194,20 +198,24 @@ export function AppShell({
 
   const mobileNavItems =
     user.role === "CLAIMS_MANAGER"
-      ? [{ href: "/claims", label: "Claims", icon: AlertTriangle }]
-      : user.role === "QA_LAB"
+      ? [
+          { href: "/claims", label: "Claims", icon: AlertTriangle },
+          { href: "/records", label: "Đầu vào", icon: FolderKanban },
+          { href: "/overview", label: "Giới thiệu", icon: Building2 },
+          { href: "/profile", label: "Hồ sơ", icon: KeyRound },
+        ]
+      : user.role === "LAB_MANAGER" || user.role === "QA_LAB"
       ? [
           { href: "/lab", label: "LAB", icon: FlaskConical },
-          { href: "/cap", label: "CAP", icon: ClipboardList },
-          { href: "/recycling", label: "Tái chế", icon: Recycle },
-          { href: "/records", label: "Phiếu", icon: FolderKanban },
+          { href: "/overview", label: "Giới thiệu", icon: Building2 },
+          { href: "/profile", label: "Hồ sơ", icon: KeyRound },
         ]
       : user.role === "QA"
       ? [
           { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck },
           ...(user.canCfa ? [{ href: "/cfa-audit", label: "CFA AQL", icon: CheckCircle2 }] : [{ href: "/critical-points", label: "Trọng điểm", icon: Target }]),
-          { href: "/cap", label: "CAP", icon: ClipboardList },
-          { href: "/recycling", label: "Tái chế", icon: Recycle },
+          { href: "/records", label: "Phiếu", icon: FolderKanban },
+          { href: "/profile", label: "Hồ sơ", icon: KeyRound },
         ]
       : [
           { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
@@ -216,7 +224,7 @@ export function AppShell({
           { href: "/six-sigma", label: "6 Sigma", icon: Gauge },
         ];
 
-  const homeHref = user.role === "CLAIMS_MANAGER" ? "/claims" : user.role === "QA_LAB" ? "/lab" : user.role === "QA" ? "/qc-check" : "/dashboard";
+  const homeHref = user.role === "CLAIMS_MANAGER" ? "/claims" : user.role === "LAB_MANAGER" || user.role === "QA_LAB" ? "/lab" : user.role === "QA" ? "/qc-check" : "/dashboard";
 
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-[#e2e8f0] bg-white text-[#0f172a]">
@@ -329,6 +337,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-[#f8fafc]">
+      <IdleSessionGuard />
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 lg:block 2xl:w-72">{sidebarContent}</aside>
 
       {sidebarOpen && (
@@ -412,7 +421,7 @@ export function AppShell({
           {children}
         </main>
 
-        <nav className={`no-print fixed right-0 bottom-0 left-0 z-20 grid border-t border-[#e2e8f0] bg-white/95 backdrop-blur lg:hidden ${mobileNavItems.length === 1 ? "grid-cols-1" : "grid-cols-4"}`}>
+        <nav className={`no-print fixed right-0 bottom-0 left-0 z-20 grid border-t border-[#e2e8f0] bg-white/95 backdrop-blur lg:hidden ${mobileNavItems.length === 3 ? "grid-cols-3" : mobileNavItems.length === 1 ? "grid-cols-1" : "grid-cols-4"}`}>
           {mobileNavItems.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;

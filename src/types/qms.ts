@@ -1,4 +1,33 @@
-export type UserRole = "ADMIN" | "DIRECTOR" | "CLAIMS_MANAGER" | "QA" | "QA_LAB";
+export type UserRole = "ADMIN" | "DIRECTOR" | "LAB_MANAGER" | "CLAIMS_MANAGER" | "QA" | "QA_LAB";
+
+export type TaskScope =
+  | "ADMIN_ALL"
+  | "DIRECTOR_VIEW"
+  | "LAB_MANAGER"
+  | "CLAIMS_AND_INPUT_REVIEW"
+  | "QA_DIEP_STOCK"
+  | "QA_HIEN_CFM"
+  | "QA_OAI_MATERIAL"
+  | "QA_THOA_SAMPLE"
+  | "LAB_TAN_CUT"
+  | "LAB_HAI_MERRELL"
+  | "LAB_HANG_CAT_SAUCONY"
+  | "LAB_LONG_PROP65"
+  | "LAB_UYEN_31_SLIP"
+  | "LAB_HIEU_SKU"
+  | "LAB_HA_COMPOUND_34";
+
+export type InspectionUnit = "DOI" | "CHIEC" | "CHI_TIET" | "TAM" | "MET";
+export type LabBrand = "CAT" | "MERRELL" | "SAUCONY" | "OTHER";
+export type LabTaskCategory =
+  | "STANDARD_TEST"
+  | "CUT_MATERIAL"
+  | "SPEC_REVIEW"
+  | "PROP65_32"
+  | "LAB31_SLIP"
+  | "TEST_EXECUTION"
+  | "COMPOUND_34";
+
 export type DefectSeverity = "MINOR" | "MAJOR" | "CRITICAL";
 export type InspectionType = "INLINE" | "ENDLINE" | "INPUT_AUDIT" | "PROCESS_AUDIT";
 export type SampleRound = "PROTO" | "SMS" | "FIT" | "CONFIRM" | "PP" | "OTHER";
@@ -11,7 +40,7 @@ export type RecycleCause = "SUBJECTIVE" | "OBJECTIVE";
 export type RecycleSource = "CUSTOMER_AUDIT" | "INSPECTION_ROOM" | "INPUT_QA";
 export type LabFacilityCode = "LAB_31" | "LAB_32" | "LAB_T2_TECH" | "LAB_T34_PROD";
 export type LabTestType = "BONDING" | "PHYSICAL" | "SAFETY" | "COLOR_FASTNESS" | "ABRASION";
-export type AlertType = "RFT_DROP" | "REPEAT_DEFECT_3X" | "CFA_FAIL" | "SUSPICIOUS_EDIT" | "LAB_FAIL" | "KPI_BREACH";
+export type AlertType = "RFT_DROP" | "REPEAT_DEFECT_3X" | "CFA_FAIL" | "SUSPICIOUS_EDIT" | "LAB_FAIL" | "KPI_BREACH" | "REMINDER";
 export type AlertSeverity = "WARNING" | "CRITICAL";
 
 export interface ActorSnapshot {
@@ -38,6 +67,7 @@ export interface UserRecord {
   passwordEnc?: string; // AES-256-GCM encrypted vault strictly for Admin-only recovery
   passwordChangedAt?: string | null;
   role: UserRole;
+  taskScope?: TaskScope;
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
@@ -54,6 +84,7 @@ export interface SafeUser {
   title?: string;
   email: string;
   role: UserRole;
+  taskScope?: TaskScope;
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
@@ -168,6 +199,13 @@ export interface QcInspection {
   styleCode: string;
   sampleRound: SampleRound;
   workHourSlot: string;
+  unit?: InspectionUnit;
+  processMode?: string; // e.g., "Gia công", "Nhà máy", "Nosew"
+  subTask?: string;     // e.g., "Chặt", "In", "Ép", "Thêu", "CFM", "Da", "PU", "Mesh"
+  materialType?: string; // Da / PU / Mesh / Stock / CFM
+  materialGrade?: string; // Da đẹp / Da xấu / OK / Không OK
+  usablePct?: number | null; // % da xài được (Oai)
+  colorMatchOk?: boolean | null; // So màu đạt/không đạt (Oai)
   checkedQty: number;
   passedQty: number;
   defectiveQty: number;
@@ -179,6 +217,7 @@ export interface QcInspection {
   notes: string;
   defects: LoggedDefect[];
   photos: EvidencePhoto[];
+  reminders?: Array<{ id: string; byName: string; message: string; at: string }>;
   createdBy: string;
   createdBySnap: ActorSnapshot;
   createdAt: string;
@@ -309,6 +348,21 @@ export interface LabTestRecord {
   yearNo: number;
   facility: LabFacilityCode;
   testType: LabTestType;
+  taskCategory?: LabTaskCategory;
+  brand?: LabBrand;
+  materialName?: string;
+  specDecision?: "NEED_TEST" | "REUSE" | null;
+  retestRound?: number;
+  parentTestId?: string | null;
+  isFinalPass?: boolean;
+  cdResult?: "PASS" | "FAIL" | "N/A";
+  pbResult?: "PASS" | "FAIL" | "N/A";
+  slipResult?: "PASS" | "FAIL" | "N/A";
+  skuCount?: number;
+  cutQty?: number;
+  testedByName?: string;
+  attachmentName?: string | null;
+  attachmentUrl?: string | null;
   styleCode: string;
   colorway: string;
   poNumber: string;
@@ -340,13 +394,18 @@ export interface SmartAlert {
 
 export interface AuditLogEntry {
   id: string;
-  entityType: "QC" | "CFA" | "CRITICAL" | "CLAIM" | "CAP" | "RECYCLE" | "LAB" | "USER" | "MASTER" | "AUTH" | "SETTING" | "EXPORT";
+  entityType: "QC" | "CFA" | "CRITICAL" | "CLAIM" | "CAP" | "RECYCLE" | "LAB" | "USER" | "MASTER" | "AUTH" | "SETTING" | "EXPORT" | "REMINDER";
   entityId: string;
   action:
     | "CREATE"
     | "UPDATE"
     | "SOFT_DELETE"
     | "LOGIN"
+    | "LOGOUT"
+    | "AUTO_LOGOUT"
+    | "UPLOAD_PHOTO"
+    | "REMIND"
+    | "RETEST"
     | "EXPORT"
     | "RESOLVE"
     | "CHANGE_PASSWORD"
@@ -447,10 +506,83 @@ export const LAB_TEST_TYPE_LABELS: Record<LabTestType, string> = {
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Quản lý Hệ thống (Admin)",
   DIRECTOR: "PGĐ Quản lý Chất lượng",
-  CLAIMS_MANAGER: "TP HTQLCL (Claims)",
+  LAB_MANAGER: "Trưởng phòng LAB Test",
+  CLAIMS_MANAGER: "Claims & Kiểm soát Đầu vào",
   QA: "Nhân viên QA",
   QA_LAB: "Nhân viên LAB Test",
 };
+
+export const UNIT_LABELS: Record<InspectionUnit, string> = {
+  DOI: "Đôi",
+  CHIEC: "Chiếc",
+  CHI_TIET: "Chi tiết",
+  TAM: "Tấm",
+  MET: "Mét / Yard",
+};
+
+export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
+  ADMIN_ALL: "Quản trị toàn hệ thống + Audit Log đầy đủ",
+  DIRECTOR_VIEW: "Toàn quyền xem điều hành (Read-only)",
+  LAB_MANAGER: "Quản lý & xem toàn bộ 4 phòng LAB",
+  CLAIMS_AND_INPUT_REVIEW: "Claims khách hàng + Xem & nhắc nhở QA Đầu vào (Oai/Điệp/Hiền)",
+  QA_DIEP_STOCK: "QA Đầu vào Stock: Chặt / In / Ép / Thêu (Gia công, NM, Nosew)",
+  QA_HIEN_CFM: "QA Đầu vào: Kiểm tra giày CFM",
+  QA_OAI_MATERIAL: "QA Đầu vào: Vật tư Da / PU / Mesh (So màu, cấp độ, % dùng được)",
+  QA_THOA_SAMPLE: "QA Mẫu: May / Gò / Đế / Thành phẩm + CFA AQL",
+  LAB_TAN_CUT: "LAB Cắt vật tư (CAT · Merrell · Saucony)",
+  LAB_HAI_MERRELL: "LAB Spec Merrell (Cần test / Dùng lại)",
+  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony (Cần test / Dùng lại)",
+  LAB_LONG_PROP65: "LAB Prop 65 (Cd / Pb — 3.2, có Retest)",
+  LAB_UYEN_31_SLIP: "LAB 3.1 & Slip Test (Test trượt, có Retest)",
+  LAB_HIEU_SKU: "LAB Thực hiện Test (Cập nhật SKU & Material)",
+  LAB_HA_COMPOUND_34: "LAB Compounds 3.1 & Đế nhập kho 3.4 (có Retest)",
+};
+
+export const LAB_BRAND_LABELS: Record<LabBrand, string> = {
+  CAT: "CAT",
+  MERRELL: "Merrell",
+  SAUCONY: "Saucony",
+  OTHER: "Hãng khác",
+};
+
+// Official 35 LAB test failure codes imported from "TBS-QA/mã lỗi phòng lab.xlsx"
+export const LAB_FAILURE_CODES: Array<{ code: string; name: string }> = [
+  { code: "WTM260", name: "Biến vàng (Phenolic Yellowing)" },
+  { code: "WTM167", name: "Sờn màu (Crock fastness)" },
+  { code: "WTM335", name: "Lem màu đa sợi (Water fastness)" },
+  { code: "WTM34", name: "Liệu gập nước (Maeser water)" },
+  { code: "WTM305", name: "Hút nước (Non wicking)" },
+  { code: "WTM30", name: "Lực xé (Tear strength)" },
+  { code: "WTM29", name: "Sức căng (Breaking strength)" },
+  { code: "WTM33", name: "Lực kim (Needle holding strength)" },
+  { code: "WTM162", name: "Lực xé (Baumann tear)" },
+  { code: "WTM43", name: "Sức căng (Tensile strength)" },
+  { code: "WTM25", name: "Gập liệu (Vamp flex)" },
+  { code: "WTM25/344", name: "Gập sau Hydrolysis (Vamp Flex after hydrolysis)" },
+  { code: "WTM31", name: "Mài mòn (Martindale abrasion)" },
+  { code: "WTM8", name: "Ma sát lớp phủ lấp lánh (Rub fastness)" },
+  { code: "WTM106", name: "Sức căng (Breaking strength)" },
+  { code: "WTM94", name: "Sức căng (Breaking load)" },
+  { code: "WTM154", name: "Mài mòn dây (Lace abrasion)" },
+  { code: "WTM175", name: "Đầu tag (Tag retention)" },
+  { code: "WTM410", name: "Bám dính (Coating adhesion)" },
+  { code: "WTM137", name: "Sức căng (Breaking strength)" },
+  { code: "WTM218", name: "Xé rách (Tear Strength)" },
+  { code: "WTM74", name: "Sức căng (Breaking strength)" },
+  { code: "ST-09", name: "Kháng nén (Compression set)" },
+  { code: "WH-02", name: "Co rút (Shrinkage or Expansion)" },
+  { code: "WTM65", name: "Xé lốc (Split tear strength)" },
+  { code: "ST-08", name: "Bật nảy (Resilience)" },
+  { code: "WTM134", name: "Tỷ trọng (Density)" },
+  { code: "WTM205", name: "Độ cứng (Hardness)" },
+  { code: "WTM344", name: "Hydrolysis (Blooming)" },
+  { code: "WTM144", name: "Test trượt (Slip resistance)" },
+  { code: "WTM281", name: "Bonding (Test keo)" },
+  { code: "PULLING", name: "Pulling Mũ" },
+  { code: "WTM92", name: "Gập giày (Whole shoe flex)" },
+  { code: "WTS77-1", name: "Gập nước giày (Waterproof footwear)" },
+  { code: "WTM409-1", name: "Test lão hóa (Ageing)" },
+];
 
 export const SEVERITY_LABELS: Record<DefectSeverity, string> = {
   MINOR: "Nhẹ (Minor)",

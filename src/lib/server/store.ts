@@ -40,10 +40,47 @@ export function readStore(): QmsDatabaseState {
             dirty = true;
           }
         }
+        // Non-destructively sync newly added defect codes & categories (including E01–E09 CFM)
+        const existingCatIds = new Set(parsed.defectCategories.map((c) => c.id));
         for (const sc of seed.defectCategories) {
           const cur = parsed.defectCategories.find((c) => c.id === sc.id);
-          if (cur && cur.name !== sc.name) {
+          if (!cur) {
+            parsed.defectCategories.push(sc);
+            dirty = true;
+          } else if (cur.name !== sc.name || cur.sortOrder !== sc.sortOrder) {
             cur.name = sc.name;
+            cur.sortOrder = sc.sortOrder;
+            dirty = true;
+          }
+        }
+        // Keep reference clean
+        void existingCatIds;
+        // Non-destructively sync updated RBAC taskScope / role / title / workshopIds / MSNV for the 15 staff accounts
+        for (const su of seed.users) {
+          const cur = parsed.users.find((u) => u.id === su.id);
+          if (cur) {
+            if (
+              cur.employeeCode !== su.employeeCode ||
+              cur.fullName !== su.fullName ||
+              cur.taskScope !== su.taskScope ||
+              cur.role !== su.role ||
+              cur.title !== su.title ||
+              JSON.stringify(cur.workshopIds) !== JSON.stringify(su.workshopIds) ||
+              cur.canCfa !== su.canCfa ||
+              cur.labAccess !== su.labAccess
+            ) {
+              cur.employeeCode = su.employeeCode;
+              cur.fullName = su.fullName;
+              cur.taskScope = su.taskScope;
+              cur.role = su.role;
+              cur.title = su.title;
+              cur.workshopIds = su.workshopIds;
+              cur.canCfa = su.canCfa;
+              cur.labAccess = su.labAccess;
+              dirty = true;
+            }
+          } else {
+            parsed.users.push(su);
             dirty = true;
           }
         }

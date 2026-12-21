@@ -159,7 +159,8 @@ export default function AdminPage() {
               <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
                 <option value="QA">Nhân viên QA</option>
                 <option value="QA_LAB">Nhân viên LAB</option>
-                <option value="CLAIMS_MANAGER">TP HTQLCL (Claims)</option>
+                <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
                 <option value="DIRECTOR">PGĐ QLCL</option>
                 <option value="ADMIN">Admin</option>
               </select>
@@ -277,7 +278,9 @@ export default function AdminPage() {
       {tab === "AUDIT" && isAdmin && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
-            <span className="text-xs font-bold text-[#0f172a]">Lọc Log theo người dùng (gồm cả PGĐ QLCL &amp; Admin):</span>
+            <span className="text-xs font-bold text-[#0f172a]">
+              Log chi tiết (Đăng nhập / Đăng xuất / Tự thoát 45p / Up ảnh / Chỉnh sửa / Nhắc nhở / Retest):
+            </span>
             <select value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold">
               <option value="ALL">Tất cả người dùng</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.fullName} ({u.role})</option>)}

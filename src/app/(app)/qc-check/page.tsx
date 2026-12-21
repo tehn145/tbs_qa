@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  FileSpreadsheet,
   Minus,
   Play,
   Plus,
@@ -20,15 +21,17 @@ import { QrScannerModal } from "@/components/QrScannerModal";
 import { currentWorkHourSlot, todayYmd } from "@/lib/format";
 import { enqueueOfflineInspection } from "@/lib/offline-db";
 import type {
+  DefectSeverity,
   EvidencePhoto,
   InspectionType,
+  InspectionUnit,
   LoggedDefect,
   MasterDataBundle,
   SafeUser,
   SampleRound,
   StyleCriticalPoint,
 } from "@/types/qms";
-import { SAMPLE_ROUND_LABELS, SEVERITY_LABELS, WORK_HOUR_SLOTS } from "@/types/qms";
+import { SAMPLE_ROUND_LABELS, SEVERITY_LABELS, TASK_SCOPE_LABELS, UNIT_LABELS, WORK_HOUR_SLOTS } from "@/types/qms";
 
 export default function QcCheckPage() {
   const [user, setUser] = useState<SafeUser | null>(null);
@@ -54,6 +57,18 @@ export default function QcCheckPage() {
   const [notes, setNotes] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [defectSearch, setDefectSearch] = useState("");
+
+  // Per-person specialized QA fields
+  const [unit, setUnit] = useState<InspectionUnit>("DOI");
+  const [subTask, setSubTask] = useState("Chặt");
+  const [processMode, setProcessMode] = useState("Nhà máy");
+  const [materialType, setMaterialType] = useState("Da");
+  const [materialGrade, setMaterialGrade] = useState("Da đẹp / OK");
+  const [usablePct, setUsablePct] = useState<string>("100");
+  const [colorMatchOk, setColorMatchOk] = useState<boolean>(true);
+  const [customDefectName, setCustomDefectName] = useState("");
+  const [customDefectQty, setCustomDefectQty] = useState(1);
+  const [customDefectSev, setCustomDefectSev] = useState<DefectSeverity>("MINOR");
 
   // Smart reminder & modals
   const [criticalPoints, setCriticalPoints] = useState<StyleCriticalPoint[]>([]);
@@ -171,9 +186,56 @@ export default function QcCheckPage() {
     setStarted(false);
   };
 
+  const scope = user?.taskScope;
+  const isDiep = scope === "QA_DIEP_STOCK";
+  const isHien = scope === "QA_HIEN_CFM";
+  const isOai = scope === "QA_OAI_MATERIAL";
+  const isThoa = scope === "QA_THOA_SAMPLE";
+
+  // Set default personal sub-task/unit based on scope
+  useEffect(() => {
+    if (!user) return;
+    if (user.taskScope === "QA_DIEP_STOCK") {
+      setSubTask("Chặt");
+      setProcessMode("Nhà máy");
+      setUnit("CHI_TIET");
+    } else if (user.taskScope === "QA_HIEN_CFM") {
+      setSubTask("Kiểm tra giày CFM");
+      setUnit("DOI");
+    } else if (user.taskScope === "QA_OAI_MATERIAL") {
+      setSubTask("Kiểm vật tư đầu vào");
+      setMaterialType("Da");
+      setUnit("TAM");
+    } else if (user.taskScope === "QA_THOA_SAMPLE") {
+      setSubTask("Kiểm giày mẫu / thành phẩm");
+      setUnit("DOI");
+    }
+  }, [user]);
+
+  const templateKey = isDiep ? "qa-diep" : isHien ? "qa-hien" : isOai ? "qa-oai" : "qa-thoa";
+
+  const addCustomDefect = () => {
+    const clean = customDefectName.trim();
+    if (!clean) return;
+    const key = `custom_${Date.now()}`;
+    setDefectsMap((prev) => ({
+      ...prev,
+      [key]: {
+        defectCodeId: key,
+        code: "KHÁC",
+        name: clean,
+        severity: customDefectSev,
+        qty: Math.max(1, customDefectQty),
+      },
+    }));
+    setCustomDefectName("");
+    setCustomDefectQty(1);
+    setToast({ type: "ok", msg: `Đã thêm lỗi khác: "${clean}"` });
+  };
+
   const handleSave = async () => {
     if (checkedQty <= 0) {
-      setToast({ type: "err", msg: "Vui lòng ghi nhận ít nhất 1 đôi Đạt hoặc Lỗi trước khi lưu phiếu." });
+      setToast({ type: "err", msg: `Vui lòng ghi nhận ít nhất 1 ${UNIT_LABELS[unit].toLowerCase()} Đạt hoặc Lỗi trước khi lưu phiếu.` });
       return;
     }
     setSaving(true);
@@ -190,6 +252,13 @@ export default function QcCheckPage() {
       styleCode,
       sampleRound,
       workHourSlot,
+      unit,
+      subTask,
+      processMode: isDiep ? processMode : undefined,
+      materialType: isOai ? materialType : undefined,
+      materialGrade: isOai ? materialGrade : undefined,
+      usablePct: isOai ? Math.min(100, Math.max(0, Number(usablePct) || 0)) : null,
+      colorMatchOk: isOai ? colorMatchOk : null,
       passedQty,
       defectiveQty: effectiveDefectiveQty,
       notes,
@@ -239,17 +308,25 @@ export default function QcCheckPage() {
             <ClipboardCheck className="h-6 w-6 text-[#008744]" /> Báo cáo Kiểm soát Chất lượng QA
           </h1>
           <p className="text-sm text-[#475569]">
-            Kiểm soát chất lượng Trung tâm Giày Mẫu · Cho phép Allow Camera trực tiếp trên điện thoại
+            {scope ? TASK_SCOPE_LABELS[scope] : "Kiểm soát chất lượng Trung tâm Giày Mẫu"} · Cho phép Allow Camera trực tiếp trên điện thoại
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setQrOpen(true)}
-          className="touch-target inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-bold text-blue-700 hover:bg-blue-100"
-        >
-          <QrCode className="h-4 w-4" /> Quét QR SO / Mã giày
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/export/tracking-template?type=${templateKey}`}
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-4 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải mẫu Excel Tracking
+          </a>
+          <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-bold text-blue-700 hover:bg-blue-100"
+          >
+            <QrCode className="h-4 w-4" /> Quét QR SO / Mã giày
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -338,6 +415,74 @@ export default function QcCheckPage() {
               {WORK_HOUR_SLOTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Đơn vị tính</label>
+            <select value={unit} onChange={(e) => setUnit(e.target.value as InspectionUnit)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold disabled:bg-slate-50">
+              {Object.entries(UNIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+          {(isDiep || (!isHien && !isOai && !isThoa)) && (
+            <>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Hạng mục Stock (Điệp)</label>
+                <select value={subTask} onChange={(e) => setSubTask(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold disabled:bg-slate-50">
+                  <option value="Chặt">Chặt</option>
+                  <option value="In">In</option>
+                  <option value="Ép">Ép</option>
+                  <option value="Thêu">Thêu</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Nguồn / Công nghệ</label>
+                <select value={processMode} onChange={(e) => setProcessMode(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold disabled:bg-slate-50">
+                  <option value="Nhà máy">Nhà máy</option>
+                  <option value="Gia công">Gia công</option>
+                  <option value="Nosew">Nosew</option>
+                </select>
+              </div>
+            </>
+          )}
+          {isThoa && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Đối tượng kiểm (Thoa)</label>
+              <select value={subTask} onChange={(e) => setSubTask(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold disabled:bg-slate-50">
+                <option value="Kiểm giày mẫu">Kiểm giày mẫu</option>
+                <option value="Kiểm giày thành phẩm">Kiểm giày thành phẩm</option>
+                <option value="Kiểm đế (Bonding)">Kiểm đế (Bonding)</option>
+              </select>
+            </div>
+          )}
+          {isOai && (
+            <>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Loại vật tư (Oai)</label>
+                <select value={materialType} onChange={(e) => setMaterialType(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold disabled:bg-slate-50">
+                  <option value="Da">Da (Leather)</option>
+                  <option value="PU">PU / Synthetic</option>
+                  <option value="Mesh">Mesh / Vải</option>
+                  <option value="Phụ liệu">Phụ liệu khác</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">So màu &amp; Đánh giá cấp độ</label>
+                <div className="flex gap-2">
+                  <select value={colorMatchOk ? "OK" : "NG"} onChange={(e) => setColorMatchOk(e.target.value === "OK")} disabled={started} className="touch-target w-1/2 rounded-xl border border-slate-200 px-2 text-xs font-semibold disabled:bg-slate-50">
+                    <option value="OK">Màu: OK</option>
+                    <option value="NG">Màu: Lệch</option>
+                  </select>
+                  <select value={materialGrade} onChange={(e) => setMaterialGrade(e.target.value)} disabled={started} className="touch-target w-1/2 rounded-xl border border-slate-200 px-2 text-xs font-semibold disabled:bg-slate-50">
+                    <option value="Da đẹp / OK">Da đẹp / OK</option>
+                    <option value="Da xấu / Cảnh báo">Da xấu / Cảnh báo</option>
+                    <option value="Không OK">Không OK</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">% Da xài được</label>
+                <input type="number" min={0} max={100} value={usablePct} onChange={(e) => setUsablePct(e.target.value)} disabled={started} className="touch-target w-full rounded-xl border border-slate-200 px-3 text-sm font-bold disabled:bg-slate-50" />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Smart Critical Points Alert Banner */}
@@ -392,7 +537,7 @@ export default function QcCheckPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
               <div>
                 <div className="text-xs font-bold text-emerald-800 uppercase">Số lượng ĐẠT (Pass ngay lần đầu)</div>
-                <div className="mt-1 text-3xl font-extrabold text-emerald-900 tabular-nums">{passedQty} đôi</div>
+                <div className="mt-1 text-3xl font-extrabold text-emerald-900 tabular-nums">{passedQty} {UNIT_LABELS[unit].toLowerCase()}</div>
               </div>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setPassedQty((q) => Math.max(0, q - 1))} className="touch-target flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-emerald-200 hover:bg-emerald-100">
@@ -448,6 +593,34 @@ export default function QcCheckPage() {
                 placeholder="Tìm nhanh mã lỗi hoặc tên lỗi (VD: M22, C14, keo, ôdê, lỗi khác)..."
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-[#008744] focus:ring-2 focus:ring-[#008744]/15"
               />
+              {/* Custom free-text "Lỗi khác" entry (for Điệp, Hiền, Oai, Thoa) */}
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[#ea580c]/40 bg-[#fff7ed]/60 p-3">
+                <input
+                  value={customDefectName}
+                  onChange={(e) => setCustomDefectName(e.target.value)}
+                  placeholder="Nhập tên lỗi khác phát sinh (tự quản lý chi tiết)..."
+                  className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#ea580c]"
+                />
+                <select value={customDefectSev} onChange={(e) => setCustomDefectSev(e.target.value as DefectSeverity)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold">
+                  <option value="MINOR">Nhẹ</option>
+                  <option value="MAJOR">Nặng</option>
+                  <option value="CRITICAL">Nghiêm trọng</option>
+                </select>
+                <input type="number" min={1} value={customDefectQty} onChange={(e) => setCustomDefectQty(Math.max(1, Number(e.target.value) || 1))} className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-xs font-bold" />
+                <button type="button" onClick={addCustomDefect} className="inline-flex items-center gap-1 rounded-xl bg-[#ea580c] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#c2410c]">
+                  <Plus className="h-3.5 w-3.5" /> Thêm lỗi khác
+                </button>
+              </div>
+              {defectList.some((d) => d.code === "KHÁC") && (
+                <div className="flex flex-wrap gap-2">
+                  {defectList.filter((d) => d.code === "KHÁC").map((d) => (
+                    <span key={d.defectCodeId} className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] px-3 py-1 text-xs font-bold text-[#92400e]">
+                      [KHÁC] {d.name}: {d.qty}
+                      <button type="button" onClick={() => setDefectsMap((prev) => { const n = { ...prev }; delete n[d.defectCodeId]; return n; })} className="text-rose-600">×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Defect cards grid */}
@@ -557,20 +730,32 @@ export default function QcCheckPage() {
                 />
               </div>
 
-              {/* Evidence Photos */}
+              {/* Evidence Photos — Đạt & Không đạt */}
               <div>
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-700">Ảnh minh chứng ({photos.length})</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCameraDefect({});
-                      setCameraOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#ea580c] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#c2410c]"
-                  >
-                    <Camera className="h-3.5 w-3.5" /> Chụp ảnh
-                  </button>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraDefect({ id: "ok_photo", name: `Ảnh ĐẠT (OK) — ${subTask}` });
+                        setCameraOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#008744] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#15803d]"
+                    >
+                      <Camera className="h-3.5 w-3.5" /> Ảnh Đạt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraDefect({ id: "ng_photo", name: `Ảnh LỖI (NG) — ${subTask}` });
+                        setCameraOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#ea580c] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#c2410c]"
+                    >
+                      <Camera className="h-3.5 w-3.5" /> Ảnh Lỗi
+                    </button>
+                  </div>
                 </div>
                 {photos.length > 0 && (
                   <div className="grid grid-cols-2 gap-2">

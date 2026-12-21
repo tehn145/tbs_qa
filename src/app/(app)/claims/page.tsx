@@ -102,11 +102,19 @@ export default function ClaimsPage() {
           </h1>
           <p className="text-sm text-slate-500">Quản lý khiếu nại khách hàng, quy đổi thiệt hại theo tỷ giá động & theo dõi CAPA</p>
         </div>
-        {canManage && (
-          <button onClick={() => setModalOpen(true)} className="touch-target inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700">
-            <Plus className="h-4 w-4" /> Ghi nhận Claim mới
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/api/export/tracking-template?type=claims"
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-4 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
+          >
+            Tải mẫu Excel Claims
+          </a>
+          {canManage && (
+            <button onClick={() => setModalOpen(true)} className="touch-target inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700">
+              <Plus className="h-4 w-4" /> Ghi nhận Claim mới
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filters & Exchange Rate */}

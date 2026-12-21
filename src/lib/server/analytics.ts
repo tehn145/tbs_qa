@@ -238,6 +238,19 @@ export function buildDashboardAnalytics(state: QmsDatabaseState, filter: Dashboa
       rftPct: v.checked > 0 ? Number((((v.checked - v.defective) / v.checked) * 100).toFixed(2)) : 100,
     }));
 
+  // QA Personal Performance Breakdown (Điệp · Hiền · Oai · Thoa)
+  const qaStaffIds = [
+    { id: "u-diep", name: "Vũ Thị Điệp (Stock)" },
+    { id: "u-hien", name: "Hà Thị Hiền (CFM)" },
+    { id: "u-oai", name: "Trần Thanh Oai (Vật tư)" },
+    { id: "u-thoa", name: "Trần Thị Kim Thoa (Mẫu)" },
+  ];
+  const qaStaffBreakdown = qaStaffIds.map((st) => {
+    const recs = filtered.filter((r) => r.createdBy === st.id);
+    const s = summarize(recs);
+    return { userId: st.id, name: st.name, ...s };
+  });
+
   return {
     kpis: {
       ...current,
@@ -264,6 +277,7 @@ export function buildDashboardAnalytics(state: QmsDatabaseState, filter: Dashboa
     },
     capSummary,
     labSummary,
+    qaStaffBreakdown,
     sixSigma,
     pChart,
     monthlyCumulative,

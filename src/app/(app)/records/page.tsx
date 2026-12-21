@@ -23,6 +23,30 @@ export default function RecordsPage() {
   const [editDefQty, setEditDefQty] = useState(0);
   const [editReason, setEditReason] = useState("");
   const [editMsg, setEditMsg] = useState("");
+  // Reminder for Trần Hoài Bảo / Admin reviewing Điệp, Hiền, Oai
+  const [remindText, setRemindText] = useState("");
+  const [remindMsg, setRemindMsg] = useState("");
+
+  const submitReminder = async () => {
+    if (!selectedQc || remindText.trim().length < 3) {
+      setRemindMsg("Vui lòng nhập nội dung nhắc nhở (tối thiểu 3 ký tự).");
+      return;
+    }
+    const res = await fetch(`/api/inspections/qc/${selectedQc.id}/remind`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: remindText }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setRemindMsg(json.error || "Không gửi được nhắc nhở.");
+      return;
+    }
+    setSelectedQc(json.record);
+    setRemindText("");
+    setRemindMsg(`Đã gửi nhắc nhở tới ${selectedQc.createdBySnap.fullName} & ghi Audit Log!`);
+    load();
+  };
 
   useEffect(() => {
     fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
@@ -83,11 +107,15 @@ export default function RecordsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
             <FolderKanban className="h-6 w-6 text-blue-600" /> Kho Phiếu kiểm lỗi & Phiếu kiểm hàng
           </h1>
-          <p className="text-sm text-slate-500">Tra cứu đa tiêu chí, phóng to ảnh minh chứng watermark & xem Audit Trail trước/sau</p>
+            <p className="text-sm text-slate-500">
+              {user?.role === "CLAIMS_MANAGER"
+                ? "Chế độ kiểm soát phiếu đầu vào (anh Oai · chị Điệp · chị Hiền) — Xem & gửi nhắc nhở"
+                : "Tra cứu đa tiêu chí, phóng to ảnh minh chứng watermark & xem Audit Trail trước/sau"}
+            </p>
         </div>
 
         <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
-          {(["QC", "CFA"] as const).map((t) => (
+          {(user?.role === "CLAIMS_MANAGER" ? (["QC"] as const) : (["QC", "CFA"] as const)).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -269,7 +297,7 @@ export default function RecordsPage() {
               </div>
             )}
 
-            {user?.role !== "DIRECTOR" && (
+            {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id)) && (
               <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="text-xs font-bold text-slate-800">Chỉnh sửa số đôi lỗi (Bắt buộc ghi Audit Trail)</div>
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -280,6 +308,33 @@ export default function RecordsPage() {
                   <span className="text-[11px] font-medium text-blue-700">{editMsg}</span>
                   <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật & Ghi vết</button>
                 </div>
+              </div>
+            )}
+
+            {(user?.role === "CLAIMS_MANAGER" || user?.role === "ADMIN") && (
+              <div className="mt-4 rounded-xl border border-[#ea580c]/30 bg-[#fff7ed]/70 p-4">
+                <div className="text-xs font-bold text-[#9a3412]">Gửi nhắc nhở kiểm tra (Dành cho Trần Hoài Bảo / Admin)</div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input
+                    placeholder={`Nhập nội dung nhắc nhở cho ${selectedQc.createdBySnap.fullName}...`}
+                    value={remindText}
+                    onChange={(e) => setRemindText(e.target.value)}
+                    className="min-w-[220px] flex-1 rounded-lg border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#ea580c]"
+                  />
+                  <button onClick={submitReminder} className="rounded-lg bg-[#ea580c] px-4 py-2 text-xs font-bold text-white hover:bg-[#c2410c]">
+                    Gửi nhắc nhở
+                  </button>
+                </div>
+                {remindMsg && <div className="mt-1.5 text-[11px] font-semibold text-[#065f46]">{remindMsg}</div>}
+                {selectedQc.reminders && selectedQc.reminders.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {selectedQc.reminders.map((rm) => (
+                      <div key={rm.id} className="rounded-lg bg-white px-3 py-2 text-[11px] ring-1 ring-orange-200">
+                        <b className="text-[#c2410c]">{rm.byName}</b> ({formatDateTimeVi(rm.at)}): {rm.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

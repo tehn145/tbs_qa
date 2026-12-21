@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       title: user.title,
       email: user.email,
       role: user.role,
+      taskScope: user.taskScope,
       workshopIds: user.workshopIds,
       canCfa: user.canCfa,
       labAccess: user.labAccess,
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
       sameSite: "lax",
       secure: isHttps,
       path: "/",
-      maxAge: 60 * 60 * 12,
+      maxAge: 60 * 45, // 45 minutes idle/session window
     });
     return res;
   } catch (err) {

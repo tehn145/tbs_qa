@@ -163,6 +163,18 @@ export async function POST(req: Request) {
   };
 
   state.cfaInspections.unshift(record);
+  if (d.photos.length > 0) {
+    appendAuditLog(state, {
+      entityType: "CFA",
+      entityId: record.id,
+      action: "UPLOAD_PHOTO",
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      afterData: { docNo: record.docNo, photoCount: d.photos.length, poNumber: record.poNumber },
+      reason: `Tải lên ${d.photos.length} ảnh minh chứng CFA ${record.docNo}`,
+    });
+  }
   if (verdict.result === "FAIL") {
     state.smartAlerts.unshift({
       id: `al_${Date.now()}_cfa`,

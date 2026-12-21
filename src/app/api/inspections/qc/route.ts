@@ -47,6 +47,13 @@ const CreateQcSchema = z.object({
   styleCode: z.string().min(1, "Vui lòng nhập Mã giày"),
   sampleRound: z.enum(["PROTO", "SMS", "FIT", "CONFIRM", "PP", "OTHER"]).default("SMS"),
   workHourSlot: z.string().min(1),
+  unit: z.enum(["DOI", "CHIEC", "CHI_TIET", "TAM", "MET"]).default("DOI"),
+  processMode: z.string().optional(),
+  subTask: z.string().optional(),
+  materialType: z.string().optional(),
+  materialGrade: z.string().optional(),
+  usablePct: z.number().min(0).max(100).nullable().optional(),
+  colorMatchOk: z.boolean().nullable().optional(),
   passedQty: z.number().int().min(0),
   defectiveQty: z.number().int().min(0).optional(),
   notes: z.string().default(""),
@@ -54,11 +61,13 @@ const CreateQcSchema = z.object({
   photos: z.array(PhotoSchema).default([]),
 });
 
+const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
+
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") {
-    return NextResponse.json({ error: "Tài khoản chỉ được cấp quyền Claim khách hàng." }, { status: 403 });
+  if (session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+    return NextResponse.json({ error: "Nhân sự LAB chỉ quản lý nghiệp vụ phòng LAB." }, { status: 403 });
   }
 
   const url = new URL(req.url);
@@ -72,8 +81,12 @@ export async function GET(req: Request) {
 
   const state = readStore();
   let list = state.qcInspections.filter((r) => !r.isDeleted);
-  if (session.role === "QA" && session.workshopIds.length > 0) {
-    list = list.filter((r) => session.workshopIds.includes(r.workshopId) || r.createdBy === session.userId);
+  if (session.role === "CLAIMS_MANAGER") {
+    // Trần Hoài Bảo can ONLY view tickets from anh Oai, chị Điệp, chị Hiền
+    list = list.filter((r) => INPUT_TEAM_IDS.has(r.createdBy));
+  } else if (session.role === "QA") {
+    // Each QA only sees their OWN tickets (strict personal workspace)
+    list = list.filter((r) => r.createdBy === session.userId);
   }
   if (fromDate) list = list.filter((r) => r.inspectionDate >= fromDate);
   if (toDate) list = list.filter((r) => r.inspectionDate <= toDate);
@@ -91,10 +104,10 @@ export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (session.role === "DIRECTOR") {
-    return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ xem điều hành (Read-only)." }, { status: 403 });
+    return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ toàn quyền xem (Read-only)." }, { status: 403 });
   }
-  if (session.role === "CLAIMS_MANAGER") {
-    return NextResponse.json({ error: "Tài khoản chỉ được cấp quyền Claim khách hàng." }, { status: 403 });
+  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+    return NextResponse.json({ error: "Tài khoản này không được phép lập phiếu kiểm QA." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -135,6 +148,13 @@ export async function POST(req: Request) {
     styleCode: d.styleCode.trim().toUpperCase(),
     sampleRound: d.sampleRound,
     workHourSlot: d.workHourSlot,
+    unit: d.unit,
+    processMode: d.processMode,
+    subTask: d.subTask,
+    materialType: d.materialType,
+    materialGrade: d.materialGrade,
+    usablePct: d.usablePct ?? null,
+    colorMatchOk: d.colorMatchOk ?? null,
     checkedQty,
     passedQty: d.passedQty,
     defectiveQty,
@@ -146,6 +166,7 @@ export async function POST(req: Request) {
     notes: d.notes,
     defects: d.defects,
     photos: d.photos,
+    reminders: [],
     createdBy: session.userId,
     createdBySnap: actor,
     createdAt: nowIso,
@@ -157,6 +178,18 @@ export async function POST(req: Request) {
 
   state.qcInspections.unshift(record);
   evaluateSmartAlertsForQc(state, record);
+  if (d.photos.length > 0) {
+    appendAuditLog(state, {
+      entityType: "QC",
+      entityId: record.id,
+      action: "UPLOAD_PHOTO",
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      afterData: { docNo: record.docNo, photoCount: d.photos.length, styleCode: record.styleCode },
+      reason: `Tải lên ${d.photos.length} ảnh minh chứng cho phiếu ${record.docNo}`,
+    });
+  }
   appendAuditLog(state, {
     entityType: "QC",
     entityId: record.id,
@@ -164,8 +197,16 @@ export async function POST(req: Request) {
     actorId: actor.id,
     actorName: actor.fullName,
     actorRole: actor.role,
-    afterData: { docNo: record.docNo, styleCode: record.styleCode, checkedQty, totalDefects, rftPct },
-    reason: "Gửi báo cáo kiểm soát chất lượng QA",
+    afterData: {
+      docNo: record.docNo,
+      styleCode: record.styleCode,
+      subTask: record.subTask,
+      unit: record.unit,
+      checkedQty,
+      totalDefects,
+      rftPct,
+    },
+    reason: `Gửi báo cáo QA (${record.subTask || record.inspectionType})`,
   });
   persistStore(state);
 

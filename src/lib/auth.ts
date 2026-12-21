@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import type { ActorSnapshot, SafeUser, UserRecord, UserRole } from "@/types/qms";
+import type { ActorSnapshot, SafeUser, TaskScope, UserRecord, UserRole } from "@/types/qms";
 
 export const SESSION_COOKIE_NAME = "tbs_qms_session";
-const SESSION_MAX_AGE_SEC = 60 * 60 * 12; // 12 hours shift
+const SESSION_MAX_AGE_SEC = 60 * 45; // 45 minutes inactivity / shift timeout policy
 
 function getSecret(): string {
   return process.env.QMS_SESSION_SECRET || "tbs-group-qms-sample-center-dev-secret-change-in-prod-2026";
@@ -59,6 +59,7 @@ export interface SessionPayload {
   title?: string;
   email: string;
   role: UserRole;
+  taskScope?: TaskScope;
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
@@ -121,8 +122,21 @@ export function isExecutive(session: Pick<SessionPayload, "role">): boolean {
   return session.role === "ADMIN" || session.role === "DIRECTOR";
 }
 
+export function isLabManager(session: Pick<SessionPayload, "role" | "taskScope">): boolean {
+  return session.role === "LAB_MANAGER" || session.taskScope === "LAB_MANAGER";
+}
+
 export function canAccessClaims(session: Pick<SessionPayload, "role">): boolean {
   return session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "CLAIMS_MANAGER";
+}
+
+export function canReviewInputQa(session: Pick<SessionPayload, "role" | "taskScope">): boolean {
+  return (
+    session.role === "ADMIN" ||
+    session.role === "DIRECTOR" ||
+    session.role === "CLAIMS_MANAGER" ||
+    session.taskScope === "CLAIMS_AND_INPUT_REVIEW"
+  );
 }
 
 export function canAccessCfa(session: Pick<SessionPayload, "role" | "canCfa">): boolean {
@@ -130,22 +144,30 @@ export function canAccessCfa(session: Pick<SessionPayload, "role" | "canCfa">): 
 }
 
 export function canAccessLab(session: Pick<SessionPayload, "role" | "labAccess">): boolean {
-  return session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "QA_LAB" || Boolean(session.labAccess);
+  return (
+    session.role === "ADMIN" ||
+    session.role === "DIRECTOR" ||
+    session.role === "LAB_MANAGER" ||
+    session.role === "QA_LAB" ||
+    Boolean(session.labAccess)
+  );
 }
 
 export function canReportQa(session: Pick<SessionPayload, "role">): boolean {
-  return session.role === "ADMIN" || session.role === "QA" || session.role === "QA_LAB";
+  return session.role === "ADMIN" || session.role === "QA";
 }
 
 export function canAccessWorkshop(session: SessionPayload, workshopId: string): boolean {
   if (session.role === "ADMIN" || session.role === "DIRECTOR") return true;
-  if (session.workshopIds.length === 0) return true;
-  return session.workshopIds.includes(workshopId);
+  if (session.role === "QA" && session.workshopIds.length > 0) {
+    return session.workshopIds.includes(workshopId);
+  }
+  return false;
 }
 
 export function defaultHomePath(user: Pick<SessionPayload, "role">): string {
   if (user.role === "CLAIMS_MANAGER") return "/claims";
-  if (user.role === "QA_LAB") return "/lab";
+  if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") return "/lab";
   if (user.role === "QA") return "/qc-check";
   return "/dashboard";
 }

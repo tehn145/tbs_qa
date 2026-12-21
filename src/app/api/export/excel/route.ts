@@ -36,7 +36,7 @@ export async function GET(req: Request) {
   wsSum.getRow(1).height = 30;
 
   wsSum.mergeCells("A2:F2");
-  wsSum.getCell("A2").value = `Địa chỉ: 5A Xuyên Á, Dĩ An Ward, TP.HCM | Kỳ báo cáo: ${filter.fromDate || "Tất cả"} → ${filter.toDate || "Hiện tại"} | Người xuất: ${session.fullName}`;
+  wsSum.getCell("A2").value = `Địa chỉ: 5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh | Kỳ báo cáo: ${filter.fromDate || "Tất cả"} → ${filter.toDate || "Hiện tại"} | Người xuất: ${session.fullName}`;
   wsSum.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF475569" } };
 
   wsSum.addRow([]);

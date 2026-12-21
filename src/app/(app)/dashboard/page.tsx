@@ -56,6 +56,7 @@ interface DashboardData {
   };
   capSummary: { total: number; open: number; inProgress: number; closed: number };
   labSummary: Array<{ facility: string; label: string; total: number; pass: number; fail: number; passRate: number }>;
+  qaStaffBreakdown?: Array<{ userId: string; name: string; checkedQty: number; passedQty: number; defectiveQty: number; rftPct: number; ticketCount: number }>;
   sixSigma: { dpmo: number; sigmaLevel: number; dpu: number; ftyPct: number; grade: string };
   monthlyCumulative: Array<{ month: string; checkedQty: number; totalDefects: number; defectRatePct: number; rftPct: number }>;
   trend: Array<{ date: string; defectRatePct: number; rftPct: number; totalDefects: number; checkedQty: number }>;
@@ -196,6 +197,21 @@ export default function DashboardPage() {
       yAxis: { type: "category" as const, data: data?.heatmap.yLabels || [], axisLabel: { color: "#334155", fontSize: 11 }, splitArea: { show: true } },
       visualMap: { min: 0, max: data?.heatmap.max || 10, orient: "horizontal" as const, left: "center", bottom: 0, inRange: { color: ["#ecfdf5", "#a7f3d0", "#fde68a", "#fb923c", "#dc2626"] }, textStyle: { fontSize: 10 } },
       series: [{ type: "heatmap" as const, data: data?.heatmap.points || [], label: { show: true, fontSize: 10, color: "#0f172a", formatter: (params: unknown) => { const v = (params as { value?: [number, number, number] })?.value; return Array.isArray(v) && v[2] > 0 ? `${v[2]}` : ""; } } }],
+    }),
+    [data]
+  );
+
+  const qaStaffOption = useMemo(
+    () => ({
+      tooltip: { trigger: "axis" as const },
+      legend: { top: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 16, right: 16, top: 34, bottom: 28, containLabel: true },
+      xAxis: { type: "category" as const, data: data?.qaStaffBreakdown?.map((q) => q.name) || [], axisLabel: { color: "#334155", fontSize: 11 } },
+      yAxis: { type: "value" as const, axisLabel: { color: "#64748b", fontSize: 11 } },
+      series: [
+        { name: "Số lượng Đạt", type: "bar" as const, stack: "qa", barMaxWidth: 42, data: data?.qaStaffBreakdown?.map((q) => q.passedQty) || [], itemStyle: { color: "#008744", borderRadius: [0, 0, 0, 0] } },
+        { name: "Không đạt (Lỗi)", type: "bar" as const, stack: "qa", barMaxWidth: 42, data: data?.qaStaffBreakdown?.map((q) => q.defectiveQty) || [], itemStyle: { color: "#ea580c", borderRadius: [6, 6, 0, 0] } },
+      ],
     }),
     [data]
   );
@@ -386,6 +402,11 @@ export default function DashboardPage() {
         <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
           <h3 className="text-sm font-bold text-[#0f172a]">Heatmap: Công đoạn × 6 Khung giờ Excel</h3>
           <EChartBox option={heatmapOption} className="h-[260px] 2xl:h-[320px]" />
+        </div>
+        <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs lg:col-span-2">
+          <h3 className="text-sm font-bold text-[#0f172a]">Kết quả Kiểm tra Theo Nhân sự QA (Điệp · Hiền · Oai · Thoa) — Đạt vs Không đạt</h3>
+          <p className="text-xs text-[#64748b]">Theo dõi trực quan số lượng Đạt (Xanh) và Không đạt (Cam) của từng nhân sự phụ trách</p>
+          <EChartBox option={qaStaffOption} className="h-[250px] 2xl:h-[300px]" />
         </div>
       </div>
 

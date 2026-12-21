@@ -56,7 +56,7 @@ const CreateUserSchema = z.object({
   title: z.string().optional(),
   email: z.string().email(),
   password: z.string().min(6),
-  role: z.enum(["ADMIN", "DIRECTOR", "CLAIMS_MANAGER", "QA", "QA_LAB"]),
+  role: z.enum(["ADMIN", "DIRECTOR", "LAB_MANAGER", "CLAIMS_MANAGER", "QA", "QA_LAB"]),
   workshopIds: z.array(z.string()).default([]),
   canCfa: z.boolean().optional(),
   labAccess: z.boolean().optional(),
