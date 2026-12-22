@@ -215,6 +215,19 @@ export function TrackingUploadButton({
                 </div>
               )}
 
+              {preview.sampleRows.length > 0 && preview.sampleRows.some((r) => r.status === "SKIP" && r.reason) && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] font-medium text-amber-900">
+                  <b>Lý do bỏ qua:</b>{" "}
+                  {Array.from(
+                    new Set(
+                      preview.sampleRows
+                        .filter((r) => r.status === "SKIP" && r.reason)
+                        .map((r) => r.reason!)
+                    )
+                  ).join(" · ")}
+                </div>
+              )}
+
               {preview.sampleRows.length > 0 ? (
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="min-w-full border-collapse text-left text-[11px]">

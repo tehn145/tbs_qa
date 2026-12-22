@@ -188,19 +188,15 @@ const TEMPLATES: Record<string, TemplateDef> = {
     ],
   },
   "lab-tan": {
-    title: "LAB BƯỚC 2: CẮT VẬT TƯ — THÁI THỊ TÂN",
+    title: "TRACKING CẮT VẬT TƯ LAB — THÁI THỊ TÂN",
     filename: "Mau_Tracking_LAB_Tan_CatLieu.xlsx",
     reportFilename: "BaoCao_ThucTe_LAB_Tan_CatLieu.xlsx",
-    subtitle: "Cắt liệu theo yêu cầu từ Hải & Hằng → Chuyển sang Hiệu tiến hành test",
-    headers: ["Ngày cắt", "Hãng", "Loại YC", "Material Name", "Colors", "Vendor", "SL cắt", "Người yêu cầu", "Trạng thái luồng", "Ghi chú"],
-    sampleRows: [
-      ["2026-12-22", "CAT", "Test Complete", "1.4-1.6MM SUEDE", "BLACK", "HUNG FU", "5", "Lê Thị Thúy Hằng", "Chờ Hiệu test", "Đã cắt đủ mẫu"],
-      ["2026-12-22", "MERRELL", "Test Color", "NYLON BONDED M40", "17-4014TPG", "COATS", "3", "Nguyễn Thị Hải", "Chờ Hiệu test", "Cắt chỉ"],
-    ],
-    validations: { 2: BRAND_VAL, 3: SPEC_VAL },
+    subtitle: "Mẫu trắng 6 cột — Chị Tân copy dữ liệu dán vào rồi Upload lên hệ thống mỗi ngày",
+    headers: ["Material", "COLORS", "VENDOR", "APPLICATION", "Material Type", "NGÀY CẮT"],
+    sampleRows: [],
     guideNotes: [
-      "Nhận danh sách chờ cắt trực tiếp từ Hải & Hằng trên web.",
-      "Bấm 'Đã cắt → Chuyển Hiệu test' sau khi cắt xong để Hiệu thấy ngay.",
+      "Mẫu trắng gồm đúng 6 cột: Material, COLORS, VENDOR, APPLICATION, Material Type, NGÀY CẮT.",
+      "Copy dữ liệu hằng ngày dán vào từ dòng 5 rồi Upload thẳng lên web (hệ thống tự lọc dòng trùng).",
     ],
   },
   "lab-hieu": {
@@ -555,7 +551,7 @@ export async function GET(req: Request) {
           return [t.styleCode, t.collectionName || t.materialName || "", t.result === "PENDING" ? "WAITING" : t.result];
         }
         if (type === "lab-tan") {
-          return [t.cutDate || t.testDate, t.brand || "", t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : "", t.materialName || "", t.colorway, t.vendor || "", t.cutQty || 0, t.testerName, wfTxt, t.conditionSummary];
+          return [t.materialName || "", t.colorway || "", t.vendor || "", t.application || "", t.materialType || "", t.cutDate || t.testDate];
         }
         if (type === "lab-hieu") {
           return [t.testedDate || t.testDate, t.brand || "", t.styleCode, t.materialName || "", t.skuCount || 1, t.cutByName || "", wfTxt, t.conditionSummary];

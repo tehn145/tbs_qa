@@ -304,7 +304,7 @@ export async function POST(req: Request) {
       : mod === "PROP65"
       ? ["sku", "stock", "collection", "status"]
       : mod === "LAB"
-      ? ["material", "ten vt", "ten vat tu", "stock", "sku", "lab id", "so lab", "submission", "brand", "hang", "comment", "bonding", "result", "ket qua", "model name", "outsole", "sole name", "ma de", "color", "id"]
+      ? ["material", "meterial", "ngay cat", "colors", "vendor", "application", "ten vt", "ten vat tu", "stock", "sku", "lab id", "so lab", "submission", "brand", "hang", "comment", "bonding", "result", "ket qua", "model name", "outsole", "sole name", "ma de", "color", "id"]
       : ["ma stock", "ma giay", "pattern", "ngay kiem", "sl kiem", "so luong"];
 
   const detected = detectBestSheets(wb, headerKeywords, mod === "CLAIMS");
@@ -584,9 +584,9 @@ export async function POST(req: Request) {
       }
     } else if (mod === "LAB") {
       // Accepts Hằng/Hải Spec, Long 3.2, Uyên 3.1/Slip/Retest, Hà Compounds/3.4/In-Ép natively!
-      const cDate = findCol(normHeaders, ["received date", "ngay nhan", "nhan ngay", "ngay gui", "date", "ngay"]);
+      const cDate = findCol(normHeaders, ["ngay cat", "received date", "ngay nhan", "nhan ngay", "ngay gui", "date", "ngay"]);
       const cBrand = findCol(normHeaders, ["brand/licensor", "brand", "hang", "style"]);
-      const cSpecType = findCol(normHeaders, ["loai yeu cau", "material type", "spec type", "id full"]);
+      const cSpecType = findCol(normHeaders, ["loai yeu cau", "material type", "meterial type", "spec type", "id full"]);
       const cStock = findCol(normHeaders, ["stock", "sku", "lab id", "so lab", "ma de", "id"]);
       const cSub = findCol(normHeaders, ["submission no.", "submission", "sub#", "po"]);
       const cMat = findCol(normHeaders, ["material name", "material", "ten vat tu", "ten vt", "outsole compound", "sole name", "pattern", "model name", "ten ma giay"]);
@@ -609,6 +609,10 @@ export async function POST(req: Request) {
       recordMapped("Stock/ID", normHeaders, cStock);
       recordMapped("Vật tư", normHeaders, cMat);
       recordMapped("Màu", normHeaders, cColor);
+      recordMapped("NCC", normHeaders, cVendor);
+      recordMapped("Application", normHeaders, cApp);
+      recordMapped("Material Type", normHeaders, cSpecType);
+      recordMapped("Ngày", normHeaders, cDate);
       recordMapped("Kết quả", normHeaders, cRes);
       recordMapped("Comment", normHeaders, cComment);
 
@@ -646,7 +650,7 @@ export async function POST(req: Request) {
             rowNo: r,
             sheet: ws.name,
             status: "SKIP",
-            reason: `Hãng ${brand} ≠ Merrell`,
+            reason: `Hãng ${brand} ≠ Merrell (tài khoản Hải chỉ phụ trách Merrell — đổi sang chị Hằng để upload CAT/Saucony)`,
             cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
           });
           continue;
@@ -657,7 +661,7 @@ export async function POST(req: Request) {
             rowNo: r,
             sheet: ws.name,
             status: "SKIP",
-            reason: `Hãng ${brand} ≠ CAT/Saucony`,
+            reason: `Hãng ${brand} ≠ CAT/Saucony (tài khoản Hằng chỉ phụ trách CAT/Saucony — đổi sang chị Hải để upload Merrell)`,
             cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
           });
           continue;
@@ -758,6 +762,7 @@ export async function POST(req: Request) {
           materialName: mat || styleVal,
           vendor: getCell(row, cVendor) || undefined,
           application: getCell(row, cApp) || undefined,
+          materialType: getCell(row, cSpecType) || undefined,
           submissionNo: getCell(row, cSub) || undefined,
           actualValue: getCell(row, cActual) || undefined,
           failureCode: result === "FAIL" ? getCell(row, cFail) || undefined : undefined,
