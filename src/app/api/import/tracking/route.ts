@@ -268,6 +268,7 @@ export async function POST(req: Request) {
   const formData = await req.formData();
   const file = formData.get("file");
   const mod = String(formData.get("module") || "QA").toUpperCase();
+  const isPreview = String(formData.get("preview") || "") === "1" || String(formData.get("preview") || "").toLowerCase() === "true";
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "Vui lòng chọn file Excel (.xlsx) để upload." }, { status: 400 });
@@ -324,6 +325,27 @@ export async function POST(req: Request) {
   const usedSheets: string[] = [];
   const MAX_ROWS = 400; // cap per upload for snappy response (most recent rows prioritized when file is huge)
 
+  interface PreviewRow {
+    rowNo: number;
+    sheet: string;
+    status: "NEW" | "DUP" | "SKIP";
+    reason?: string;
+    cells: Record<string, string>;
+  }
+  const previewNewRows: PreviewRow[] = [];
+  const previewOtherRows: PreviewRow[] = [];
+  const mappedColumns = new Set<string>();
+  const recordMapped = (label: string, headers: string[], idx: number) => {
+    if (idx >= 0 && headers[idx]) {
+      mappedColumns.add(`${label} ← ${headers[idx].toUpperCase()}`);
+    }
+  };
+  const pushPreview = (row: PreviewRow) => {
+    if (!isPreview) return;
+    if (row.status === "NEW" && previewNewRows.length < 20) previewNewRows.push(row);
+    else if (row.status !== "NEW" && previewOtherRows.length < 8) previewOtherRows.push(row);
+  };
+
   const getCell = (row: ExcelJS.Row, colIdx: number) =>
     colIdx >= 0 ? cellText(row.getCell(colIdx + 1).value) : "";
 
@@ -359,6 +381,21 @@ export async function POST(req: Request) {
         session.workshopIds?.[0] ||
         (session.taskScope === "QA_DIEP_STOCK" ? "ws-cut" : session.taskScope === "QA_THOA_SAMPLE" ? "ws-stitch" : "ws-input");
 
+      recordMapped("Ngày", normHeaders, cDate);
+      recordMapped("Khu", normHeaders, cZone);
+      recordMapped("Công đoạn", normHeaders, cStage);
+      recordMapped("Mã Stock", normHeaders, cStock);
+      recordMapped("Pattern", normHeaders, cPattern);
+      recordMapped("SL kiểm", normHeaders, cChecked);
+      recordMapped("SL lỗi", normHeaders, cFailed);
+      recordMapped("Mã lỗi", normHeaders, cDefCode);
+
+      const qaExistingKeys = new Set(
+        state.qcInspections
+          .filter((q) => !q.isDeleted && q.createdBy === actor.id)
+          .map((q) => `${q.inspectionDate}|${q.styleCode}|${q.workHourSlot}|${q.checkedQty}`)
+      );
+
       for (let r = startRow; r <= endRow; r++) {
         const row = ws.getRow(r);
         const stockRaw = getCell(row, cStock).toUpperCase();
@@ -369,31 +406,50 @@ export async function POST(req: Request) {
         const effectivePassed = passedRaw > 0 || failedRaw > 0 ? passedRaw : Math.max(0, checkedRaw - failedRaw);
         const effectiveFailed = failedRaw > 0 ? failedRaw : Math.max(0, checkedRaw - effectivePassed);
         const effectiveChecked = Math.max(checkedRaw, effectivePassed + effectiveFailed);
-        if (effectiveChecked <= 0) {
-          skippedCount++;
-          continue;
-        }
         const inspDate = parseYmd(getCell(row, cDate));
         const shift = mapShift(getCell(row, cShift));
         const zoneName = getCell(row, cZone) || (session.taskScope === "QA_HIEN_CFM" ? "Giày CFM (Conform)" : "Đầu vào");
-        const isDup = state.qcInspections.some(
-          (q) =>
-            !q.isDeleted &&
-            q.inspectionDate === inspDate &&
-            q.styleCode === stockRaw &&
-            q.workHourSlot === shift &&
-            q.checkedQty === effectiveChecked &&
-            q.createdBy === actor.id
-        );
-        if (isDup) {
-          dupCount++;
+        const patternVal = (getCell(row, cPattern) || stockRaw).toUpperCase();
+        const defText = getCell(row, cDefCode);
+
+        if (effectiveChecked <= 0) {
+          skippedCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "SKIP",
+            reason: "SL kiểm = 0",
+            cells: { date: inspDate, zone: zoneName, stock: stockRaw, pattern: patternVal, checked: "0", failed: "0", defects: defText || "—" },
+          });
           continue;
         }
+        const qaKey = `${inspDate}|${stockRaw}|${shift}|${effectiveChecked}`;
+        if (qaExistingKeys.has(qaKey)) {
+          dupCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "DUP",
+            reason: "Đã có trên hệ thống",
+            cells: { date: inspDate, zone: zoneName, stock: stockRaw, pattern: patternVal, checked: String(effectiveChecked), failed: String(effectiveFailed), defects: defText || "—" },
+          });
+          continue;
+        }
+        qaExistingKeys.add(qaKey);
+
+        pushPreview({
+          rowNo: r,
+          sheet: ws.name,
+          status: "NEW",
+          cells: { date: inspDate, zone: zoneName, stock: stockRaw, pattern: patternVal, checked: String(effectiveChecked), failed: String(effectiveFailed), defects: defText || "—" },
+        });
+        importedCount++;
+        if (isPreview) continue;
 
         const wsId = mapZoneToWorkshop(zoneName, defaultWs);
         const wsLine = state.lines.find((l) => l.workshopId === wsId) || state.lines[0];
         const wsStage = state.stages.find((s) => s.workshopId === wsId) || state.stages[0];
-        const defects = parseDefectsText(getCell(row, cDefCode), state.defectCodes);
+        const defects = parseDefectsText(defText, state.defectCodes);
 
         const rec: QcInspection = {
           id: `qa_imp_${Date.now()}_${r}_${Math.random().toString(36).slice(2, 5)}`,
@@ -406,7 +462,7 @@ export async function POST(req: Request) {
           stageId: wsStage.id,
           soNumber: "EXCEL-IMPORT",
           styleCode: stockRaw,
-          patternName: (getCell(row, cPattern) || stockRaw).toUpperCase(),
+          patternName: patternVal,
           zoneName,
           processStageText: getCell(row, cStage) || zoneName,
           sampleRound: "CONFIRM",
@@ -437,7 +493,6 @@ export async function POST(req: Request) {
           isDeleted: false,
         };
         state.qcInspections.unshift(rec);
-        importedCount++;
       }
     } else if (mod === "PROP65") {
       // Strictly pulls Stock, Collection Name, Status from Long's real Prop 65 Excel!
@@ -445,6 +500,11 @@ export async function POST(req: Request) {
       const cCollection = findCol(normHeaders, ["collection name", "collection"]);
       const cStatus = findCol(normHeaders, ["status"]);
       const cDate = findCol(normHeaders, ["complete date", "received date", "date"]);
+
+      recordMapped("Stock", normHeaders, cStock);
+      recordMapped("Collection", normHeaders, cCollection);
+      recordMapped("Status", normHeaders, cStatus);
+      recordMapped("Ngày", normHeaders, cDate);
 
       const existingKeys = new Set(
         state.labTests
@@ -459,16 +519,33 @@ export async function POST(req: Request) {
         const statusText = getCell(row, cStatus).toUpperCase();
         if (!stock) continue;
 
+        const isComplete = statusText.includes("COMPLETE") || statusText.includes("PASS") || statusText.includes("DONE");
+        const isFail = statusText.includes("FAIL");
+        const result: LabResultValue = isFail ? "FAIL" : isComplete ? "PASS" : "PENDING";
+
         const key = `${stock}|${collectionName.toUpperCase()}`;
         if (existingKeys.has(key)) {
           dupCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "DUP",
+            reason: "Đã có trên hệ thống",
+            cells: { stock, collection: collectionName || "—", statusRaw: statusText || "WAITING", result },
+          });
           continue;
         }
         existingKeys.add(key);
 
-        const isComplete = statusText.includes("COMPLETE") || statusText.includes("PASS") || statusText.includes("DONE");
-        const isFail = statusText.includes("FAIL");
-        const result: LabResultValue = isFail ? "FAIL" : isComplete ? "PASS" : "PENDING";
+        pushPreview({
+          rowNo: r,
+          sheet: ws.name,
+          status: "NEW",
+          cells: { stock, collection: collectionName || "—", statusRaw: statusText || "WAITING", result },
+        });
+        importedCount++;
+        if (isPreview) continue;
+
         const testDate = parseYmd(getCell(row, cDate));
 
         state.labTests.unshift({
@@ -504,7 +581,6 @@ export async function POST(req: Request) {
           createdAt: nowIso,
           updatedAt: nowIso,
         });
-        importedCount++;
       }
     } else if (mod === "LAB") {
       // Accepts Hằng/Hải Spec, Long 3.2, Uyên 3.1/Slip/Retest, Hà Compounds/3.4/In-Ép natively!
@@ -527,6 +603,13 @@ export async function POST(req: Request) {
       const cActual = findCol(normHeaders, ["so thuc te", "detail"]);
       const cFac = findCol(normHeaders, ["phong lab", "facility"]);
       const cComment = findCol(normHeaders, ["comment", "ghi chu", "remark", "note"]);
+
+      recordMapped("Brand", normHeaders, cBrand);
+      recordMapped("Stock/ID", normHeaders, cStock);
+      recordMapped("Vật tư", normHeaders, cMat);
+      recordMapped("Màu", normHeaders, cColor);
+      recordMapped("Kết quả", normHeaders, cRes);
+      recordMapped("Comment", normHeaders, cComment);
 
       const existingKeys = new Set(
         state.labTests.map(
@@ -553,20 +636,42 @@ export async function POST(req: Request) {
           ? "CAT"
           : "MERRELL";
 
+        const styleVal = stock || getCell(row, cSub).toUpperCase() || "LAB";
+        const summaryVal = commentText || getCell(row, cRes) || `Import từ Excel (${ws.name})`;
+
         if (session.taskScope === "LAB_HAI_MERRELL" && brand !== "MERRELL") {
           skippedCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "SKIP",
+            reason: `Hãng ${brand} ≠ Merrell`,
+            cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
+          });
           continue;
         }
         if (session.taskScope === "LAB_HANG_CAT_SAUCONY" && brand !== "CAT" && brand !== "SAUCONY") {
           skippedCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "SKIP",
+            reason: `Hãng ${brand} ≠ CAT/Saucony`,
+            cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
+          });
           continue;
         }
 
-        const styleVal = stock || getCell(row, cSub).toUpperCase() || "LAB";
-        const summaryVal = commentText || getCell(row, cRes) || `Import từ Excel (${ws.name})`;
         const dedupKey = `${styleVal}|${(mat || styleVal).toUpperCase()}|${colorVal}|${summaryVal.slice(0, 60)}`;
         if (existingKeys.has(dedupKey)) {
           dupCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "DUP",
+            reason: "Đã có trên hệ thống",
+            cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
+          });
           continue;
         }
         existingKeys.add(dedupKey);
@@ -604,6 +709,15 @@ export async function POST(req: Request) {
           result = "PASS";
           workflowStage = "COMPLETED";
         }
+
+        pushPreview({
+          rowNo: r,
+          sheet: ws.name,
+          status: "NEW",
+          cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result, comment: summaryVal.slice(0, 90) },
+        });
+        importedCount++;
+        if (isPreview) continue;
 
         const testStage: LabTestStage =
           stripAccents(getCell(row, cStage)).includes("retest") || resRaw.includes("retest")
@@ -667,7 +781,6 @@ export async function POST(req: Request) {
           createdAt: nowIso,
           updatedAt: nowIso,
         });
-        importedCount++;
       }
     } else if (mod === "CLAIMS") {
       const isDismissedSheet = stripAccents(ws.name).includes("dismiss");
@@ -689,6 +802,14 @@ export async function POST(req: Request) {
       const cStatus = findCol(normHeaders, ["status", "trang thai"]);
       const cDis = findCol(normHeaders, ["mien phat", "dismiss"]);
 
+      recordMapped("Claim No", normHeaders, cNo);
+      recordMapped("TBS No", normHeaders, cTbs);
+      recordMapped("Style", normHeaders, cStyle);
+      recordMapped("Charge back", normHeaders, cUsd);
+      recordMapped("Status", normHeaders, cStatus);
+
+      const claimExistingNos = new Set(state.claims.map((c) => c.claimNo));
+
       for (let r = startRow; r <= endRow; r++) {
         const row = ws.getRow(r);
         const claimNoRaw = getCell(row, cNo).toUpperCase();
@@ -696,11 +817,34 @@ export async function POST(req: Request) {
         const style = getCell(row, cStyle).toUpperCase();
         if (!style) continue;
         const uniqueClaimNo = claimNoRaw && claimNoRaw !== "DISMISSED" ? (tbsNo ? `${claimNoRaw} (${tbsNo})` : claimNoRaw) : tbsNo || `CLM-${ws.name}-${r}`;
-        if (state.claims.some((c) => c.claimNo === uniqueClaimNo)) {
+        const usd = parseNum(getCell(row, cUsd), 0);
+        const dismissedFlag =
+          isDismissedSheet ||
+          stripAccents(claimNoRaw).includes("dismiss") ||
+          stripAccents(getCell(row, cDis)).includes("dismiss") ||
+          stripAccents(getCell(row, cDis)).includes("mien");
+        if (claimExistingNos.has(uniqueClaimNo)) {
           dupCount++;
+          pushPreview({
+            rowNo: r,
+            sheet: ws.name,
+            status: "DUP",
+            reason: "Đã có trên hệ thống",
+            cells: { claimNo: uniqueClaimNo, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
+          });
           continue;
         }
-        const usd = parseNum(getCell(row, cUsd), 0);
+        claimExistingNos.add(uniqueClaimNo);
+
+        pushPreview({
+          rowNo: r,
+          sheet: ws.name,
+          status: "NEW",
+          cells: { claimNo: uniqueClaimNo, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
+        });
+        importedCount++;
+        if (isPreview) continue;
+
         const statusRaw = getCell(row, cStatus).toUpperCase();
         const status: ClaimStatus = ["OPEN", "INVESTIGATING", "CAPA_PENDING", "CLOSED"].includes(statusRaw)
           ? (statusRaw as ClaimStatus)
@@ -731,24 +875,71 @@ export async function POST(req: Request) {
           status,
           rootCause4m1e: "",
           capaAction: "",
-          isDismissed:
-            isDismissedSheet ||
-            stripAccents(claimNoRaw).includes("dismiss") ||
-            stripAccents(getCell(row, cDis)).includes("dismiss") ||
-            stripAccents(getCell(row, cDis)).includes("mien"),
+          isDismissed: dismissedFlag,
           createdBy: actor.id,
           createdBySnap: actor,
           createdAt: nowIso,
           updatedAt: nowIso,
           editHistory: [],
         });
-        importedCount++;
       }
     }
   }
 
   if (dupCount > 0) {
     errors.unshift(`Đã tự động bỏ qua ${dupCount} dòng trùng (có sẵn trên hệ thống).`);
+  }
+
+  if (isPreview) {
+    const columns =
+      mod === "PROP65"
+        ? [
+            { key: "stock", label: "SKU / Stock" },
+            { key: "collection", label: "Collection Name" },
+            { key: "statusRaw", label: "Status gốc" },
+            { key: "result", label: "KQ hệ thống" },
+          ]
+        : mod === "CLAIMS"
+        ? [
+            { key: "claimNo", label: "Claim No" },
+            { key: "style", label: "Style" },
+            { key: "usd", label: "Charge back" },
+            { key: "type", label: "Loại" },
+            { key: "issue", label: "Lỗi / Ghi chú" },
+          ]
+        : mod === "LAB"
+        ? [
+            { key: "brand", label: "Brand" },
+            { key: "stock", label: "Stock / ID" },
+            { key: "material", label: "Vật tư" },
+            { key: "color", label: "Màu" },
+            { key: "result", label: "KQ" },
+            { key: "comment", label: "Comment / Ghi chú" },
+          ]
+        : [
+            { key: "date", label: "Ngày" },
+            { key: "zone", label: "Khu" },
+            { key: "stock", label: "Mã Stock" },
+            { key: "pattern", label: "Pattern" },
+            { key: "checked", label: "SL Kiểm" },
+            { key: "failed", label: "SL Lỗi" },
+            { key: "defects", label: "Mã lỗi" },
+          ];
+
+    return NextResponse.json({
+      ok: true,
+      preview: true,
+      module: mod,
+      filename: file.name,
+      sheets: usedSheets,
+      mappedColumns: Array.from(mappedColumns),
+      columns,
+      readyCount: importedCount,
+      dupCount,
+      skippedCount: skippedCount + dupCount,
+      sampleRows: [...previewNewRows, ...previewOtherRows],
+      errors: errors.slice(0, 15),
+    });
   }
 
   appendAuditLog(state, {

@@ -312,3 +312,8 @@
   - `TRACKING 3.1 CHỊ HÀ SHEET 3; MÀU ĐỎ LÀ MỤC FAIL.xlsx` (`Hà`): sheet `Sheet3` → **247 dòng mới**, lần 2: **0** (`267` trùng).
   - `TRACKING BẢO CLAIMS.xlsx` (`Bảo`): sheet `2026 (Dismissed)`, `2026` → **29 dòng mới** (26 active + 4 miễn phạt), lần 2: **0** (`29` trùng).
 - **Build & Test:** `npm run typecheck` (0 lỗi), `vitest` (`6/6`), `npm run build` (`48/48` routes).
+
+## `[2026-12-22]` — Xem trước dữ liệu Excel trước khi xác nhận Upload (`v2.5.3`)
+- **API `src/app/api/import/tracking/route.ts`:** Thêm chế độ **`preview=1`** hoàn toàn không ghi vào DB hay RAM singleton (`globalThis.__tbsQmsMemoryStoreV2`), trả về `sheets`, `mappedColumns`, `columns`, `readyCount`, `dupCount`, `skippedCount` và tối đa `20` dòng mới + `8` dòng trùng/bỏ qua.
+- **UI `src/components/TrackingUploadButton.tsx`:** Quy trình **2 bước**: chọn file `.xlsx` → mở modal **Xem trước dữ liệu trước khi upload** (`max-w-5xl`, hiển thị rõ sheet đã chọn, ánh xạ cột, số lượng Mới/Trùng/Bỏ qua, bảng xem thử từng dòng kèm badge) → bấm **`Xác nhận upload`** mới thực sự lưu dữ liệu.
+- **Trạng thái kiểm thử:** **PASS** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes), test `preview=1` trên 3 file gốc (`Hằng` 58 mới, `Long Prop 65` 397 mới / 3 trùng, `Bảo Claims` 29 mới — kiểm tra lặp lại trả `58/0`, chứng minh RAM không bị ghi nhầm).
