@@ -13,6 +13,10 @@
 }
 
 :root {
+  --font-display-vn: "Be Vietnam Pro";
+  --font-jakarta: "Plus Jakarta Sans";
+  --font-greeting-vn: "Dancing Script";
+  --font-fira: "Fira Code";
   --tbs-primary: #008744;
   --tbs-primary-hover: #15803d;
   --tbs-primary-soft: #ecfdf5;

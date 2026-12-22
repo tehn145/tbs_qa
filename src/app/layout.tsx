@@ -1,31 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro, Dancing_Script, Fira_Code, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { PwaRegister } from "@/components/PwaRegister";
 
-const beVietnamPro = Be_Vietnam_Pro({
-  subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-display-vn",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-jakarta",
-});
-
-const dancingScript = Dancing_Script({
-  subsets: ["latin", "vietnamese"],
-  weight: ["600", "700"],
-  variable: "--font-greeting-vn",
-});
-
-const firaCode = Fira_Code({
-  subsets: ["latin"],
-  weight: ["500"],
-  variable: "--font-fira",
-});
+const GOOGLE_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Dancing+Script:wght@600;700&family=Fira+Code:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
 
 export const metadata: Metadata = {
   title: "TBS Group QMS — Trụ sở chính · Trung tâm Giày Mẫu",
@@ -43,7 +21,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={`${beVietnamPro.variable} ${jakarta.variable} ${dancingScript.variable} ${firaCode.variable}`}>
+    <html lang="vi">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
+      </head>
       <body className="min-h-screen bg-[#f8fafc] font-sans text-[#0f172a] antialiased selection:bg-[#ecfdf5] selection:text-[#065f46]">
         <PwaRegister />
         {children}

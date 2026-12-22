@@ -96,6 +96,14 @@
 
 ---
 
+### `[2026-12-22]` - Vercel build lỗi `TypeError: Cannot read properties of null (reading '1')` tại `next/font/google/loader.js:122`
+- **Mô tả lỗi:** Khi Redeploy không dùng cache trên Vercel, bước `next build` fail ở `src/app/layout.tsx` với lỗi `nextFontGoogleFontLoader` tại `loader.js:122:78`.
+- **Nguyên nhân gốc:** Loader `next/font/google` của `next@15.5.31` tải CSS Google Fonts lúc build-time và parse regex thất bại khi không có build cache (hoặc Google Fonts trả CSS định dạng mới / bị gián đoạn mạng).
+- **Cách sửa:** Gỡ hoàn toàn `next/font/google` khỏi [layout.tsx](file:///d:/tbs_qc/src/app/layout.tsx), chuyển sang nạp trực tiếp `<link rel="stylesheet">` Google Fonts (`Be Vietnam Pro`, `Plus Jakarta Sans`, `Dancing Script`, `Fira Code`) trong `<head>` và khai báo 4 biến CSS `--font-display-vn`, `--font-jakarta`, `--font-greeting-vn`, `--font-fira` trong [globals.css](file:///d:/tbs_qc/src/app/globals.css). Build lại sạch sẽ `48/48` routes trong `20.1s`.
+- **Quy tắc bắt buộc để không bao giờ tái phạm:** Không dùng `next/font/google` fetch lúc build-time trên các dự án deploy Vercel dễ bị lỗi parser `loader.js:122`; ưu tiên `<link rel="stylesheet">` Google Fonts + CSS variable trong `:root` (hoặc self-host `.woff2`).
+
+---
+
 *(Các lỗi mới phát sinh trong quá trình khởi tạo code, kiểm thử và triển khai sẽ được bổ sung liên tục phía dưới theo đúng cấu trúc trên.)*
 
 ### `[2026-12-21]` - Lỗ hổng RBAC & `DIRECTOR Read-only` trên các route phụ (`cap`, `recycling`, `claims`, `critical-points`, `qc/[id]`, `cfa`) và `prisma/schema.prisma` lệch v1.0
