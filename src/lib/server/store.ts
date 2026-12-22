@@ -35,11 +35,17 @@ export function readStore(): QmsDatabaseState {
         let dirty = false;
         const existingCodeIds = new Set(parsed.defectCodes.map((d) => d.id));
         for (const sd of seed.defectCodes) {
-          if (!existingCodeIds.has(sd.id)) {
+          const cur = parsed.defectCodes.find((d) => d.id === sd.id);
+          if (!cur) {
             parsed.defectCodes.push(sd);
+            dirty = true;
+          } else if (cur.name !== sd.name || cur.defaultSeverity !== sd.defaultSeverity) {
+            cur.name = sd.name;
+            cur.defaultSeverity = sd.defaultSeverity;
             dirty = true;
           }
         }
+        void existingCodeIds;
         // Non-destructively sync newly added defect codes & categories (including E01–E09 CFM)
         const existingCatIds = new Set(parsed.defectCategories.map((c) => c.id));
         for (const sc of seed.defectCategories) {

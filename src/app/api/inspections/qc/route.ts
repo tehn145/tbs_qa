@@ -149,7 +149,7 @@ export async function POST(req: Request) {
     stageId: d.stageId,
     soNumber: (d.soNumber || "INTERNAL").trim().toUpperCase(),
     styleCode: d.styleCode.trim().toUpperCase(),
-    patternName: d.patternName?.trim() || d.styleCode.trim().toUpperCase(),
+    patternName: (d.patternName?.trim() || d.styleCode.trim()).toUpperCase(),
     zoneName: d.zoneName?.trim() || undefined,
     processStageText: d.processStageText?.trim() || undefined,
     sampleRound: d.sampleRound,

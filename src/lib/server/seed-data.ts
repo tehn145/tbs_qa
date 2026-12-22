@@ -139,9 +139,9 @@ export function createSeedState(): QmsDatabaseState {
     { id: "e04", categoryId: "cat-cfm", code: "E04", name: "Thiếu chỉ", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "e05", categoryId: "cat-cfm", code: "E05", name: "Sai vật tư (VT)", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "e06", categoryId: "cat-cfm", code: "E06", name: "Dán sai vật tư", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
-    { id: "e07", categoryId: "cat-cfm", code: "E07", name: "Khác màu địa lưỡi gà (LGA)", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
+    { id: "e07", categoryId: "cat-cfm", code: "E07", name: "Khác màu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
     { id: "e08", categoryId: "cat-cfm", code: "E08", name: "Sai màu đế", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },
-    { id: "e09", categoryId: "cat-cfm", code: "E09", name: "Khác màu đế nhãn", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-input"], isActive: true },
+    { id: "e09", categoryId: "cat-cfm", code: "E09", name: "Khác màu đế", defaultSeverity: "MAJOR", applicableWorkshopIds: ["ws-input"], isActive: true },
 
     // V01 - V20 (Vật tư & phụ liệu may / đầu vào)
     { id: "v01", categoryId: "cat-input", code: "V01", name: "Vật tư khác màu giày mẫu", defaultSeverity: "CRITICAL", applicableWorkshopIds: ["ws-input"], isActive: true },

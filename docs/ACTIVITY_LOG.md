@@ -258,3 +258,16 @@
   - Hiển thị trực tiếp trên `/admin` (cột `Hôm nay` + `KPI Tự động`) và thanh KPI cá nhân trên `/records` (cho Bảo & 4 QA).
 - **Tinh chỉnh UI:** Căn thẳng text trong `<select>` trên `/qc-check`.
 - **Trạng thái kiểm thử:** **PASS toàn bộ** — `npm run typecheck` (0 lỗi), `npm test` (`6/6`), `npm run build` (`47/47` routes), **Audit 15 nhân sự · RBAC · Khóa 24h · Export `.xlsx` `19/19 PASS`**.
+
+## `[2026-12-22]` — Cập nhật Mã lỗi CFM mới nhất, Khóa Dropdown, IN HOA & Chụp ảnh Chỉ khi Không đạt (`v2.4.2`)
+- **Đồng bộ file `TBS-QA/MÃ LỖI KIỂM GIÀY CFM CỦA HIỀN.xlsx` (11:04 ngày 22/12/2026):**
+  - Cập nhật **`E07`**: `"Khác màu địa lưỡi gà (LGA)"` → **`"Khác màu"`**.
+  - Cập nhật **`E09`**: `"Khác màu đế nhãn"` → **`"Khác màu đế"`**.
+  - `src/lib/server/store.ts` tự động đồng bộ tên mã lỗi mới vào dữ liệu cục bộ.
+- **Khóa trường chọn & chuẩn hóa `/qc-check`:**
+  - **Công đoạn:** chuyển từ ô tự nhập tự do sang **dropdown khóa chuẩn** + tùy chọn **`Khác (tự nhập)`** (chỉ hiện ô text khi chọn `Khác`).
+  - **Loại vật tư:** mặc định dropdown **`Da` / `PU` / `Mesh` / `Khác (tự nhập)`**.
+  - **Mã Stock & Pattern Name:** ép **IN HOA** mặc định cả client & server (`toUpperCase()`).
+  - **Chụp ảnh minh chứng:** bỏ nút `Ảnh Đạt`, **chỉ giữ nút `Chụp ảnh lỗi`** kèm chú thích rõ (*Đạt: không cần chụp hình · Không đạt: chụp minh chứng*).
+  - **Bỏ tên cá nhân** (`Điệp`, `Hiền`, `Oai`, `Thoa`) khỏi tiêu đề form, nút chuyển tab Admin và tiêu đề file Excel QA (`/api/export/tracking-template`).
+- **Trạng thái kiểm thử:** PASS (`typecheck` 0 lỗi, `vitest` 6/6, `build` 47/47 routes, API verify E07/E09 + uppercase OK).
