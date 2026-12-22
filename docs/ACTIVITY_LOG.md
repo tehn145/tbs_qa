@@ -317,3 +317,14 @@
 - **API `src/app/api/import/tracking/route.ts`:** Thêm chế độ **`preview=1`** hoàn toàn không ghi vào DB hay RAM singleton (`globalThis.__tbsQmsMemoryStoreV2`), trả về `sheets`, `mappedColumns`, `columns`, `readyCount`, `dupCount`, `skippedCount` và tối đa `20` dòng mới + `8` dòng trùng/bỏ qua.
 - **UI `src/components/TrackingUploadButton.tsx`:** Quy trình **2 bước**: chọn file `.xlsx` → mở modal **Xem trước dữ liệu trước khi upload** (`max-w-5xl`, hiển thị rõ sheet đã chọn, ánh xạ cột, số lượng Mới/Trùng/Bỏ qua, bảng xem thử từng dòng kèm badge) → bấm **`Xác nhận upload`** mới thực sự lưu dữ liệu.
 - **Trạng thái kiểm thử:** **PASS** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes), test `preview=1` trên 3 file gốc (`Hằng` 58 mới, `Long Prop 65` 397 mới / 3 trùng, `Bảo Claims` 29 mới — kiểm tra lặp lại trả `58/0`, chứng minh RAM không bị ghi nhầm).
+
+## `[2026-12-22]` — Kết nối Supabase Cloud Persistence (`qms_app_state`) & Đồng bộ Vercel (`v2.6.0`)
+- **Hạ tầng Supabase (`mkxlcqtkbtkngrgtapiv`):**
+  - Đã cấu hình `.env` & `.env.local` (bảo mật qua `.gitignore`, thêm `database info.txt` vào `.gitignore`), mã hóa ký tự đặc biệt `@` → `%40` trong mật khẩu DB.
+  - Khắc phục lệch phiên bản Prisma (`@prisma/client@6.19.3` khớp `prisma@6.19.3`), đẩy thành công **17 bảng** (`npx prisma db push`, `76.15s`), chạy xong `npm run db:seed` và [001_init_qms.sql](file:///d:/tbs_qc/supabase/migrations/001_init_qms.sql) (RLS 17 bảng + bucket `qms-evidence`).
+  - Tối ưu [seed.ts](file:///d:/tbs_qc/prisma/seed.ts) sang ghi lô `createMany({ skipDuplicates: true })` kèm log tiến độ `[1/13] → [13/13]`.
+- **Lưu trữ Cloud trực tiếp qua Supabase HTTPS (không nghẽn pool Serverless Vercel):**
+  - Mới: [002_cloud_state.sql](file:///d:/tbs_qc/supabase/migrations/002_cloud_state.sql) (bảng `public.qms_app_state`, bật RLS chặn anon — chỉ `SUPABASE_SERVICE_ROLE_KEY` server-side truy cập).
+  - Nâng cấp [store.ts](file:///d:/tbs_qc/src/lib/server/store.ts): bổ sung `isSupabaseCloudEnabled()`, `ensureCloudStoreLoaded()` (TTL 5s đồng bộ đa instance Vercel), `flushCloudStore()`, `waitForCloudFlush()`, giữ nguyên fallback an toàn khi bảng chưa tạo hoặc offline.
+  - Tích hợp `ensureCloudStoreLoaded()` vào `src/lib/auth.ts` (`getSessionFromCookies`) & `login/route.ts`; gọi `await waitForCloudFlush()` ở các route ghi chính (`login`, `import/tracking`, `auth/change-password`, `admin/users/password`, `inspections/qc`, `inspections/qc/[id]`, `lab`, `claims`).
+- **Build & Test:** **PASS** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes, nạp `.env.local, .env`).

@@ -97,7 +97,12 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 
 export async function getSessionFromCookies(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
-  return verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  if (session) {
+    const { ensureCloudStoreLoaded } = await import("@/lib/server/store");
+    await ensureCloudStoreLoaded();
+  }
+  return session;
 }
 
 export function toSafeUser(user: UserRecord): SafeUser {

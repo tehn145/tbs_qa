@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
-import { appendAuditLog, nextDocNo, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, nextDocNo, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import type {
   ClaimStatus,
   InspectionUnit,
@@ -953,6 +953,7 @@ export async function POST(req: Request) {
     reason: `Upload file Excel gốc (${mod}): ${file.name} [sheet: ${usedSheets.join(", ")}] — nhập ${importedCount} dòng mới, bỏ trùng ${dupCount}`,
   });
   persistStore(state);
+  await waitForCloudFlush();
 
   return NextResponse.json({
     ok: true,

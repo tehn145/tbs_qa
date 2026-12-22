@@ -1,23 +1,248 @@
 import fs from "fs";
 import path from "path";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createSeedState, type QmsDatabaseState } from "./seed-data";
 import type { ActorSnapshot, AuditLogEntry, QcInspection, SmartAlert } from "@/types/qms";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "tbs-qms-local-v2.json");
+const CLOUD_STATE_ID = "tbs-qms-v2";
+const CLOUD_TTL_MS = 5_000;
 
 declare global {
   // eslint-disable-next-line no-var
   var __tbsQmsMemoryStoreV2: QmsDatabaseState | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsCloudLoadedAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsCloudLoadPromise: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsCloudWritePromise: Promise<boolean> | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsSupabaseAdmin: SupabaseClient | undefined;
+}
+
+export function isSupabaseCloudEnabled(): boolean {
+  if (process.env.QMS_DATA_MODE === "local") return false;
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function getSupabaseAdmin(): SupabaseClient | null {
+  if (!isSupabaseCloudEnabled()) return null;
+  if (!globalThis.__tbsQmsSupabaseAdmin) {
+    globalThis.__tbsQmsSupabaseAdmin = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+  }
+  return globalThis.__tbsQmsSupabaseAdmin;
 }
 
 export function getDataBackendMode(): "supabase" | "local" {
   const override = process.env.QMS_DATA_MODE;
   if (override === "local") return "local";
-  if (process.env.DATABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  if (isSupabaseCloudEnabled() || (process.env.DATABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL)) {
     return "supabase";
   }
   return "local";
+}
+
+function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
+  const seed = createSeedState();
+  let dirty = false;
+  for (const sd of seed.defectCodes) {
+    const cur = parsed.defectCodes.find((d) => d.id === sd.id);
+    if (!cur) {
+      parsed.defectCodes.push(sd);
+      dirty = true;
+    } else if (cur.name !== sd.name || cur.defaultSeverity !== sd.defaultSeverity) {
+      cur.name = sd.name;
+      cur.defaultSeverity = sd.defaultSeverity;
+      dirty = true;
+    }
+  }
+  for (const sc of seed.defectCategories) {
+    const cur = parsed.defectCategories.find((c) => c.id === sc.id);
+    if (!cur) {
+      parsed.defectCategories.push(sc);
+      dirty = true;
+    } else if (cur.name !== sc.name || cur.sortOrder !== sc.sortOrder) {
+      cur.name = sc.name;
+      cur.sortOrder = sc.sortOrder;
+      dirty = true;
+    }
+  }
+  for (const su of seed.users) {
+    const cur = parsed.users.find((u) => u.id === su.id);
+    if (cur) {
+      if (
+        cur.employeeCode !== su.employeeCode ||
+        cur.fullName !== su.fullName ||
+        cur.taskScope !== su.taskScope ||
+        cur.role !== su.role ||
+        cur.title !== su.title ||
+        JSON.stringify(cur.workshopIds) !== JSON.stringify(su.workshopIds) ||
+        cur.canCfa !== su.canCfa ||
+        cur.labAccess !== su.labAccess
+      ) {
+        cur.employeeCode = su.employeeCode;
+        cur.fullName = su.fullName;
+        cur.taskScope = su.taskScope;
+        cur.role = su.role;
+        cur.title = su.title;
+        cur.workshopIds = su.workshopIds;
+        cur.canCfa = su.canCfa;
+        cur.labAccess = su.labAccess;
+        dirty = true;
+      }
+    } else {
+      parsed.users.push(su);
+      dirty = true;
+    }
+  }
+  const hasPipelineSeed = parsed.labTests.some(
+    (lt) =>
+      lt.workflowStage === "WAITING_CUT" ||
+      lt.workflowStage === "READY_FOR_TEST" ||
+      lt.workflowStage === "TESTED_PENDING_RESULT"
+  );
+  for (const lt of parsed.labTests) {
+    const facStr = lt.facility as string;
+    if (facStr === "LAB_T2_TECH" || facStr === "LAB_T34_PROD") {
+      lt.facility = facStr === "LAB_T2_TECH" ? "LAB_31" : "LAB_32";
+      dirty = true;
+    }
+    if (lt.workflowStage === "WAITING_CUT") {
+      lt.workflowStage = "READY_FOR_TEST";
+      dirty = true;
+    }
+    if (!lt.workflowStage) {
+      lt.workflowStage =
+        lt.result === "FAIL" ? "FAIL_WAIT_RETEST" : lt.result === "PENDING" ? "TESTED_PENDING_RESULT" : "COMPLETED";
+      dirty = true;
+    }
+    if (!lt.testStage) {
+      lt.testStage = (lt.retestRound || 1) > 1 ? "RETEST" : "FIRST_TEST";
+      dirty = true;
+    }
+  }
+  if (!hasPipelineSeed) {
+    const existingIds = new Set(parsed.labTests.map((t) => t.id));
+    for (const sl of seed.labTests) {
+      if (!existingIds.has(sl.id) && sl.id.startsWith("lab-pipe-")) {
+        parsed.labTests.unshift(sl);
+        dirty = true;
+      }
+    }
+  }
+  const mapSlot = (s: string): string => {
+    if (s === "Sáng" || s === "Chiều" || s === "Tăng ca") return s;
+    if (s.startsWith("06:") || s.startsWith("08:") || s.startsWith("10:")) return "Sáng";
+    if (s.startsWith("12:") || s.startsWith("14:")) return "Chiều";
+    if (s.includes("Tăng ca") || s.startsWith("16:")) return "Tăng ca";
+    return "Sáng";
+  };
+  for (const qc of parsed.qcInspections) {
+    const mapped = mapSlot(qc.workHourSlot);
+    if (mapped !== qc.workHourSlot) {
+      qc.workHourSlot = mapped;
+      dirty = true;
+    }
+    if (!qc.patternName) {
+      qc.patternName = qc.styleCode;
+      dirty = true;
+    }
+    if (!qc.zoneName) {
+      qc.zoneName =
+        qc.workshopId === "ws-cut"
+          ? "Chặt"
+          : qc.workshopId === "ws-print"
+          ? "In"
+          : qc.workshopId === "ws-stitch"
+          ? "Mũ"
+          : qc.workshopId === "ws-sole"
+          ? "Đế"
+          : qc.workshopId === "ws-last"
+          ? "Gò"
+          : "Đầu vào";
+      dirty = true;
+    }
+  }
+  return dirty;
+}
+
+export async function ensureCloudStoreLoaded(): Promise<void> {
+  const client = getSupabaseAdmin();
+  if (!client) return;
+  const now = Date.now();
+  if (globalThis.__tbsQmsMemoryStoreV2 && globalThis.__tbsQmsCloudLoadedAt && now - globalThis.__tbsQmsCloudLoadedAt < CLOUD_TTL_MS) {
+    return;
+  }
+  if (globalThis.__tbsQmsCloudLoadPromise) {
+    return globalThis.__tbsQmsCloudLoadPromise;
+  }
+
+  const p = (async () => {
+    try {
+      const { data, error } = await client
+        .from("qms_app_state")
+        .select("state_json")
+        .eq("id", CLOUD_STATE_ID)
+        .maybeSingle();
+      if (error) {
+        // Table may not exist yet before running 002_cloud_state.sql — stay gracefully on local/RAM
+        globalThis.__tbsQmsCloudLoadedAt = Date.now();
+        return;
+      }
+      if (data && data.state_json) {
+        const parsed = data.state_json as QmsDatabaseState;
+        if (parsed && parsed.version === 2 && Array.isArray(parsed.capItems) && Array.isArray(parsed.labTests)) {
+          const dirty = applyNonDestructiveMigrations(parsed);
+          globalThis.__tbsQmsMemoryStoreV2 = parsed;
+          globalThis.__tbsQmsCloudLoadedAt = Date.now();
+          if (dirty) {
+            await flushCloudStore(parsed);
+          }
+          return;
+        }
+      }
+      // First run on Supabase: upload current local/seed state to qms_app_state once
+      const initial = readStore();
+      await flushCloudStore(initial);
+      globalThis.__tbsQmsCloudLoadedAt = Date.now();
+    } catch {
+      globalThis.__tbsQmsCloudLoadedAt = Date.now();
+    } finally {
+      globalThis.__tbsQmsCloudLoadPromise = undefined;
+    }
+  })();
+
+  globalThis.__tbsQmsCloudLoadPromise = p;
+  return p;
+}
+
+export async function flushCloudStore(state?: QmsDatabaseState): Promise<boolean> {
+  const client = getSupabaseAdmin();
+  const payload = state || globalThis.__tbsQmsMemoryStoreV2;
+  if (!client || !payload) return false;
+  try {
+    const { error } = await client.from("qms_app_state").upsert(
+      {
+        id: CLOUD_STATE_ID,
+        state_json: payload,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+    if (!error) {
+      globalThis.__tbsQmsCloudLoadedAt = Date.now();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export function readStore(): QmsDatabaseState {
@@ -30,132 +255,7 @@ export function readStore(): QmsDatabaseState {
       const raw = fs.readFileSync(DATA_FILE, "utf8");
       const parsed = JSON.parse(raw) as QmsDatabaseState;
       if (parsed && parsed.version === 2 && Array.isArray(parsed.capItems) && Array.isArray(parsed.labTests)) {
-        // Non-destructively sync newly added defect codes & updated category names from seed
-        const seed = createSeedState();
-        let dirty = false;
-        const existingCodeIds = new Set(parsed.defectCodes.map((d) => d.id));
-        for (const sd of seed.defectCodes) {
-          const cur = parsed.defectCodes.find((d) => d.id === sd.id);
-          if (!cur) {
-            parsed.defectCodes.push(sd);
-            dirty = true;
-          } else if (cur.name !== sd.name || cur.defaultSeverity !== sd.defaultSeverity) {
-            cur.name = sd.name;
-            cur.defaultSeverity = sd.defaultSeverity;
-            dirty = true;
-          }
-        }
-        void existingCodeIds;
-        // Non-destructively sync newly added defect codes & categories (including E01–E09 CFM)
-        const existingCatIds = new Set(parsed.defectCategories.map((c) => c.id));
-        for (const sc of seed.defectCategories) {
-          const cur = parsed.defectCategories.find((c) => c.id === sc.id);
-          if (!cur) {
-            parsed.defectCategories.push(sc);
-            dirty = true;
-          } else if (cur.name !== sc.name || cur.sortOrder !== sc.sortOrder) {
-            cur.name = sc.name;
-            cur.sortOrder = sc.sortOrder;
-            dirty = true;
-          }
-        }
-        // Keep reference clean
-        void existingCatIds;
-        // Non-destructively sync updated RBAC taskScope / role / title / workshopIds / MSNV for the 15 staff accounts
-        for (const su of seed.users) {
-          const cur = parsed.users.find((u) => u.id === su.id);
-          if (cur) {
-            if (
-              cur.employeeCode !== su.employeeCode ||
-              cur.fullName !== su.fullName ||
-              cur.taskScope !== su.taskScope ||
-              cur.role !== su.role ||
-              cur.title !== su.title ||
-              JSON.stringify(cur.workshopIds) !== JSON.stringify(su.workshopIds) ||
-              cur.canCfa !== su.canCfa ||
-              cur.labAccess !== su.labAccess
-            ) {
-              cur.employeeCode = su.employeeCode;
-              cur.fullName = su.fullName;
-              cur.taskScope = su.taskScope;
-              cur.role = su.role;
-              cur.title = su.title;
-              cur.workshopIds = su.workshopIds;
-              cur.canCfa = su.canCfa;
-              cur.labAccess = su.labAccess;
-              dirty = true;
-            }
-          } else {
-            parsed.users.push(su);
-            dirty = true;
-          }
-        }
-        // Remap retired T2/T3-T4 lab facilities cleanly & backfill workflow pipeline metadata
-        const hasPipelineSeed = parsed.labTests.some((lt) => lt.workflowStage === "WAITING_CUT" || lt.workflowStage === "READY_FOR_TEST" || lt.workflowStage === "TESTED_PENDING_RESULT");
-        for (const lt of parsed.labTests) {
-          const facStr = lt.facility as string;
-          if (facStr === "LAB_T2_TECH" || facStr === "LAB_T34_PROD") {
-            lt.facility = facStr === "LAB_T2_TECH" ? "LAB_31" : "LAB_32";
-            dirty = true;
-          }
-          // Pipeline simplified: Hằng/Hải -> Hiệu directly (skip Tân cutting step)
-          if (lt.workflowStage === "WAITING_CUT") {
-            lt.workflowStage = "READY_FOR_TEST";
-            dirty = true;
-          }
-          if (!lt.workflowStage) {
-            lt.workflowStage = lt.result === "FAIL" ? "FAIL_WAIT_RETEST" : lt.result === "PENDING" ? "TESTED_PENDING_RESULT" : "COMPLETED";
-            dirty = true;
-          }
-          if (!lt.testStage) {
-            lt.testStage = (lt.retestRound || 1) > 1 ? "RETEST" : "FIRST_TEST";
-            dirty = true;
-          }
-        }
-        // Seed connected pipeline demo rows once if upgrading from an older local store
-        if (!hasPipelineSeed) {
-          const existingIds = new Set(parsed.labTests.map((t) => t.id));
-          for (const sl of seed.labTests) {
-            if (!existingIds.has(sl.id) && sl.id.startsWith("lab-pipe-")) {
-              parsed.labTests.unshift(sl);
-              dirty = true;
-            }
-          }
-        }
-        // Normalize legacy 6 work hour slots to the simplified 3 shifts (Sáng / Chiều / Tăng ca)
-        const mapSlot = (s: string): string => {
-          if (s === "Sáng" || s === "Chiều" || s === "Tăng ca") return s;
-          if (s.startsWith("06:") || s.startsWith("08:") || s.startsWith("10:")) return "Sáng";
-          if (s.startsWith("12:") || s.startsWith("14:")) return "Chiều";
-          if (s.includes("Tăng ca") || s.startsWith("16:")) return "Tăng ca";
-          return "Sáng";
-        };
-        for (const qc of parsed.qcInspections) {
-          const mapped = mapSlot(qc.workHourSlot);
-          if (mapped !== qc.workHourSlot) {
-            qc.workHourSlot = mapped;
-            dirty = true;
-          }
-          if (!qc.patternName) {
-            qc.patternName = qc.styleCode;
-            dirty = true;
-          }
-          if (!qc.zoneName) {
-            qc.zoneName =
-              qc.workshopId === "ws-cut"
-                ? "Chặt"
-                : qc.workshopId === "ws-print"
-                ? "In"
-                : qc.workshopId === "ws-stitch"
-                ? "Mũ"
-                : qc.workshopId === "ws-sole"
-                ? "Đế"
-                : qc.workshopId === "ws-last"
-                ? "Gò"
-                : "Đầu vào";
-            dirty = true;
-          }
-        }
+        const dirty = applyNonDestructiveMigrations(parsed);
         globalThis.__tbsQmsMemoryStoreV2 = parsed;
         if (dirty) persistStore(parsed);
         return parsed;
@@ -171,8 +271,15 @@ export function readStore(): QmsDatabaseState {
   return seed;
 }
 
+export async function waitForCloudFlush(): Promise<void> {
+  if (globalThis.__tbsQmsCloudWritePromise) {
+    await globalThis.__tbsQmsCloudWritePromise;
+  }
+}
+
 export function persistStore(state: QmsDatabaseState): void {
   globalThis.__tbsQmsMemoryStoreV2 = state;
+  globalThis.__tbsQmsCloudLoadedAt = Date.now();
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -180,6 +287,9 @@ export function persistStore(state: QmsDatabaseState): void {
     fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), "utf8");
   } catch {
     // Graceful no-op on serverless read-only filesystem
+  }
+  if (isSupabaseCloudEnabled()) {
+    globalThis.__tbsQmsCloudWritePromise = flushCloudStore(state);
   }
 }
 

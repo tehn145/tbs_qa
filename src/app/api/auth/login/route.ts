@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { SESSION_COOKIE_NAME, defaultHomePath, signSessionToken, toSafeUser, verifyPassword } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, ensureCloudStoreLoaded, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 
 const LoginSchema = z.object({
   email: z.string().email("Email không hợp lệ"),
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ" }, { status: 400 });
     }
 
+    await ensureCloudStoreLoaded();
     const state = readStore();
     const email = parsed.data.email.trim().toLowerCase();
     const user = state.users.find((u) => u.email.toLowerCase() === email);
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
       reason: `Đăng nhập hệ thống (${user.title || user.role})`,
     });
     persistStore(state);
+    await waitForCloudFlush();
 
     const token = signSessionToken({
       userId: user.id,

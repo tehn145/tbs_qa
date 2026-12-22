@@ -7,7 +7,7 @@ import {
   toActorSnapshot,
   verifyPassword,
 } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
@@ -50,6 +50,7 @@ export async function GET(req: Request) {
     reason: `Admin tra cứu mật khẩu của tài khoản ${user.email}`,
   });
   persistStore(state);
+  await waitForCloudFlush();
 
   return NextResponse.json({
     userId: user.id,

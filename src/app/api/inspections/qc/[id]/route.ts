@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore, recordEditDiff } from "@/lib/server/store";
+import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 
 const PatchQcSchema = z.object({
   passedQty: z.number().int().min(0).optional(),
@@ -123,5 +123,6 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   });
 
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ record });
 }

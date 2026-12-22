@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessClaims, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore, recordEditDiff } from "@/lib/server/store";
+import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 import type { QualityClaim } from "@/types/qms";
 
 const CreateClaimSchema = z.object({
@@ -117,6 +117,7 @@ export async function POST(req: Request) {
     reason: "Tạo hồ sơ Claim chất lượng",
   });
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ item }, { status: 201 });
 }
 
@@ -152,6 +153,7 @@ export async function PATCH(req: Request) {
       reason: "Cập nhật tỷ giá USD/VND tính Claim",
     });
     persistStore(state);
+  await waitForCloudFlush();
     return NextResponse.json({ exchangeRateVnd: state.exchangeRateVnd });
   }
 
@@ -178,6 +180,7 @@ export async function PATCH(req: Request) {
       reason: "Cập nhật xử lý Claim",
     });
     persistStore(state);
+  await waitForCloudFlush();
     return NextResponse.json({ item: claim });
   }
 

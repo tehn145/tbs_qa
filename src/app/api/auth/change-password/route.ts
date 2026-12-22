@@ -7,7 +7,7 @@ import {
   toActorSnapshot,
   verifyPassword,
 } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 
 const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Vui lòng nhập mật khẩu hiện tại."),
@@ -56,5 +56,6 @@ export async function POST(req: Request) {
   });
 
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ ok: true, passwordChangedAt: nowIso });
 }

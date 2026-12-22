@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessLab, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
-import { appendAuditLog, nextDocNo, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, nextDocNo, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import {
   LAB_FACILITY_LABELS,
   LAB_SPEC_TEST_LABELS,
@@ -460,6 +460,7 @@ export async function POST(req: Request) {
     reason: autoSummary,
   });
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ item }, { status: 201 });
 }
 
@@ -607,5 +608,6 @@ export async function PATCH(req: Request) {
   });
 
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ item: record });
 }

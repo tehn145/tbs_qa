@@ -7,6 +7,7 @@ import {
   nextDocNo,
   persistStore,
   readStore,
+  waitForCloudFlush,
 } from "@/lib/server/store";
 import type { QcInspection } from "@/types/qms";
 
@@ -215,6 +216,7 @@ export async function POST(req: Request) {
     reason: `Gửi báo cáo QA (${record.subTask || record.inspectionType})`,
   });
   persistStore(state);
+  await waitForCloudFlush();
 
   return NextResponse.json({ record }, { status: 201 });
 }
