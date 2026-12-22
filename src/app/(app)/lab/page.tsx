@@ -501,16 +501,34 @@ export default function LabPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <a
-            href="/api/export/tracking-template?type=lab-unified&mode=template"
+            href={
+              activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
+                ? "/api/export/tracking-template?type=lab-spec&mode=template"
+                : "/api/export/tracking-template?type=lab-unified&mode=template"
+            }
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
-            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking chung
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" />
+            {activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
+              ? "Tải mẫu Hằng/Hải (trống)"
+              : "Tải Mẫu Tracking chung"}
           </a>
           {!isReadOnly && (
             <TrackingUploadButton module="LAB" label="Upload Excel (.xlsx)" onImported={load} />
           )}
+          {(activeScope === "LAB_LONG_PROP65" || me?.role === "ADMIN") && (
+            <>
+              <a
+                href="/api/export/tracking-template?type=lab-prop65&mode=template"
+                className="touch-target inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-indigo-700" /> Mẫu Prop 65 (trống)
+              </a>
+              <TrackingUploadButton module="PROP65" label="Upload Prop 65" onImported={load} />
+            </>
+          )}
           <a
-            href="/api/export/tracking-template?type=lab-unified&mode=report"
+            href={`/api/export/tracking-template?type=${activeScope === "LAB_LONG_PROP65" ? "lab-prop65" : "lab-unified"}&mode=report`}
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 text-xs font-bold text-[#c2410c] hover:bg-orange-100"
           >
             <Download className="h-4 w-4 text-[#ea580c]" /> Tải Báo cáo thực tế
@@ -876,26 +894,19 @@ export default function LabPage() {
                       <span>{r.materialName || r.styleCode}</span>
                     </div>
                     <div className="mt-1 text-[11px] text-slate-600">
-                      Stock/ID: <b>{r.styleCode}</b> · Màu: {r.colorway} · Yêu cầu bởi: <b>{r.testerName}</b>{r.specTestType ? ` (${LAB_SPEC_TEST_LABELS[r.specTestType].split(" (")[0]})` : ""}
+                      Comment: <b className="text-[#0f172a]">{r.conditionSummary || "—"}</b>
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-500">
+                      Stock/ID: <b>{r.styleCode}</b> · Gửi bởi: <b>{r.testerName}</b>
                     </div>
                   </div>
                   {canDoExecute && !isReadOnly && (
-                    <div className="flex flex-wrap gap-2">
-                      {r.workflowStage === "READY_FOR_TEST" && (
-                        <button
-                          onClick={() => triggerAction(r.id, "START_TEST")}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
-                        >
-                          <Play className="h-3.5 w-3.5" /> Bắt đầu test
-                        </button>
-                      )}
-                      <button
-                        onClick={() => triggerAction(r.id, "FINISH_TEST_PENDING_RESULT")}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-3 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Đã test xong (Chờ nhập KQ)
-                      </button>
-                    </div>
+                    <button
+                      onClick={() => triggerAction(r.id, "START_TEST")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Bắt đầu test
+                    </button>
                   )}
                 </div>
               ))}

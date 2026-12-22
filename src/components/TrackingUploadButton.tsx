@@ -5,7 +5,9 @@ import { CheckCircle2, FileUp, Loader2, X } from "lucide-react";
 
 interface ImportResult {
   filename: string;
+  sheets?: string[];
   importedCount: number;
+  dupCount?: number;
   skippedCount: number;
   errors: string[];
 }
@@ -15,7 +17,7 @@ export function TrackingUploadButton({
   label = "Upload Excel (.xlsx)",
   onImported,
 }: {
-  module: "QA" | "LAB" | "CLAIMS";
+  module: "QA" | "LAB" | "PROP65" | "CLAIMS";
   label?: string;
   onImported?: () => void;
 }) {
@@ -64,6 +66,7 @@ export function TrackingUploadButton({
         type="button"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
+        title="Bỏ thẳng file Excel tracking gốc của anh/chị lên — tự nhận diện sheet & lọc trùng"
         className="touch-target inline-flex items-center gap-2 rounded-xl border border-blue-300 bg-blue-50 px-3.5 text-xs font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
       >
         {uploading ? (
@@ -71,7 +74,7 @@ export function TrackingUploadButton({
         ) : (
           <FileUp className="h-4 w-4 text-blue-700" />
         )}
-        {uploading ? "Đang đọc Excel..." : label}
+        {uploading ? "Đang đọc Excel gốc..." : label}
       </button>
 
       {(result || errMsg) && (
@@ -101,16 +104,29 @@ export function TrackingUploadButton({
               </p>
             ) : result ? (
               <div className="space-y-2.5 text-xs">
-                <div className="rounded-xl bg-slate-50 px-3 py-2 text-slate-600">
-                  File: <b className="text-slate-900">{result.filename}</b>
+                <div className="space-y-1 rounded-xl bg-slate-50 px-3 py-2 text-slate-600">
+                  <div>
+                    File: <b className="text-slate-900">{result.filename}</b>
+                  </div>
+                  {result.sheets && result.sheets.length > 0 && (
+                    <div>
+                      Sheet đã đọc:{" "}
+                      <b className="text-blue-700">{result.sheets.join(", ")}</b>
+                    </div>
+                  )}
+                  <div className="text-[11px] text-slate-500">
+                    Bỏ thẳng file Excel tracking gốc của anh/chị — hệ thống tự tìm sheet dữ liệu mới nhất &amp; tự bỏ qua dòng trùng.
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-center">
                   <div className="rounded-xl bg-[#ecfdf5] p-3">
-                    <div className="text-[11px] font-semibold text-[#065f46]">Đã nhập tự động</div>
+                    <div className="text-[11px] font-semibold text-[#065f46]">Đã nhập mới</div>
                     <div className="mt-0.5 text-2xl font-extrabold text-[#008744]">{result.importedCount}</div>
                   </div>
                   <div className="rounded-xl bg-amber-50 p-3">
-                    <div className="text-[11px] font-semibold text-amber-800">Bỏ qua</div>
+                    <div className="text-[11px] font-semibold text-amber-800">
+                      {result.dupCount && result.dupCount > 0 ? "Bỏ qua / trùng" : "Bỏ qua"}
+                    </div>
                     <div className="mt-0.5 text-2xl font-extrabold text-amber-700">{result.skippedCount}</div>
                   </div>
                 </div>

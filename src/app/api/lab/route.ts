@@ -142,7 +142,7 @@ export async function GET(req: Request) {
   // Pipeline queues (shared strictly with the responsible role!)
   const readyForTest = allTests.filter((t) => t.workflowStage === "READY_FOR_TEST" || t.workflowStage === "WAITING_CUT");
   const testing = allTests.filter((t) => t.workflowStage === "TESTING");
-  const pendingResult = allTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT");
+  const pendingResult = allTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT" || t.workflowStage === "TESTING");
   const pendingRetests = allTests.filter(
     (t) =>
       (t.workflowStage === "FAIL_WAIT_RETEST" || (t.result === "FAIL" && !t.isFinalPass)) &&
@@ -503,14 +503,16 @@ export async function PATCH(req: Request) {
     record.conditionSummary = `Đã cắt ${record.cutQty} liệu bởi ${actor.fullName}${d.note ? ` (${d.note})` : ""} — Chờ Hiệu test`;
   } else if (d.action === "START_TEST") {
     if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
-      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được cập nhật tiến hành test." }, { status: 403 });
+      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được nhấn Bắt đầu test." }, { status: 403 });
     }
-    record.workflowStage = "TESTING";
+    // Single-click flow: Hiệu clicks "Bắt đầu test" once -> immediately ready for Long/Uyên/Hà to enter results
+    record.workflowStage = "TESTED_PENDING_RESULT";
     record.testedByName = actor.fullName;
     record.testedDate = today;
     record.skuCount = Math.max(1, record.skuCount || 1);
     record.result = "PENDING";
-    record.conditionSummary = `${actor.fullName} đang tiến hành test (chưa có kết quả)${d.note ? ` · ${d.note}` : ""}`;
+    const commentPart = record.conditionSummary ? ` | Comment: ${record.conditionSummary.replace(/^.*Comment:\s*/i, "")}` : "";
+    record.conditionSummary = `${actor.fullName} đã bắt đầu test — Chờ nhập kết quả${commentPart}${d.note ? ` · ${d.note}` : ""}`;
   } else if (d.action === "FINISH_TEST_PENDING_RESULT") {
     if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
       return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được chuyển mẫu sang chờ kết quả." }, { status: 403 });

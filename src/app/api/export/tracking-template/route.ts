@@ -161,21 +161,30 @@ const TEMPLATES: Record<string, TemplateDef> = {
     ],
   },
   "lab-spec": {
-    title: "LAB BƯỚC 1: SPEC KINH DOANH — TEST COLOR / TEST COMPLETE",
-    filename: "Mau_Tracking_LAB_Spec_Hai_Hang.xlsx",
-    reportFilename: "BaoCao_ThucTe_LAB_Spec_Hai_Hang.xlsx",
-    subtitle: "Test Color (liệu nhắc lại khác màu) · Test Complete (liệu mới) · Dùng lại → Chuyển thẳng Hiệu test",
-    headers: ["Ngày nhận", "Hãng", "Loại yêu cầu", "Development Team", "Material Name", "Color", "Vendor", "Application", "Material Type", "Submission No.", "Requested Level", "Season", "Trạng thái luồng", "Comment"],
-    sampleRows: [
-      ["2026-12-22", "MERRELL", "Test Color", "TBS Merrell PD", "1.2-1.4MM CORBETT WP", "EARTHEN 029-31-10", "PONY", "Leather Upper", "new color", "21004551", "4 - Adult Casual", "SS28", "Chờ Hiệu tiến hành test", "Additional color"],
-      ["2026-12-22", "CAT", "Test Complete", "62093 TBS CAT PD", "22MM HY-4884 GORE", "TUFFET 16-1106TPG", "LỰC THIÊN", "Gore", "new material", "14012880", "4 - Adult Casual", "SS28", "Chờ Hiệu tiến hành test", "Test full 3.1"],
-    ],
-    validations: { 2: BRAND_VAL, 3: SPEC_VAL, 9: `"new material,new color,new color/share,existing,existing/share"` },
-    includeLabFailures: true,
+    title: "TRACKING SPEC HẰNG & HẢI (KẾ THỪA MẪU GỐC — ĐÃ XÓA DỮ LIỆU)",
+    filename: "Mau_Tracking_Hang_Hai_Spec_Trong.xlsx",
+    reportFilename: "BaoCao_ThucTe_Spec_Hang_Hai.xlsx",
+    subtitle: "Đúng 11 cột gốc từ TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx · Upload lên web hệ thống tự lấy cột Comment chuyển thẳng Hiệu test",
+    headers: ["Brand/Licensor", "Development Team", "Material", "Color", "Supplier", "App", "material type", "Submission No.", "Comment", "Season", "Requested performance level"],
+    sampleRows: [],
+    validations: { 1: `"Cat Footwear,Merrell,Saucony"`, 7: `"new material,new color,new color/share,existing,existing/share"` },
     guideNotes: [
-      "Test Color: Liệu nhắc lại nhưng màu mới → chuyển thẳng sang Hiệu test.",
-      "Test Complete: Liệu mới hoàn toàn → chuyển thẳng sang Hiệu test.",
-      "Dùng lại (REUSE): Đã có ID trên hệ thống / share → đóng gọn.",
+      "Mẫu này kế thừa đúng 11 cột gốc từ file TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx và đã xóa sạch dữ liệu cũ.",
+      "Chỉ cần điền thông tin (quan trọng nhất là cột Comment) rồi bấm Upload Excel (.xlsx) trên web.",
+      "Sau khi upload, Hiệu chỉ cần nhấn 1 nút 'Bắt đầu test' là chuyển thẳng sang bên nhập kết quả.",
+    ],
+  },
+  "lab-prop65": {
+    title: "TRACKING PROP 65 — LONG (CHỈ LẤY STOCK · COLLECTION NAME · STATUS)",
+    filename: "Mau_Tracking_Prop65_Long_Trong.xlsx",
+    reportFilename: "BaoCao_ThucTe_Prop65_Long.xlsx",
+    subtitle: "Mẫu gọn thừa kế từ TRACKING TES PROP 65 - LONG.xlsx (đã xóa dữ liệu) · Upload riêng cho Prop 65",
+    headers: ["SKU/ STOCKS", "COLLECTION NAME", "STATUS"],
+    sampleRows: [],
+    validations: { 3: `"COMPLETE,WAITING,PENDING,PASS,FAIL"` },
+    guideNotes: [
+      "Chỉ cần 3 cột chính: SKU/ STOCKS, COLLECTION NAME, STATUS.",
+      "Upload riêng bằng nút 'Upload Prop 65 (.xlsx)' trong tài khoản Long.",
     ],
   },
   "lab-tan": {
@@ -384,7 +393,10 @@ export async function GET(req: Request) {
   });
 
   if (mode === "template") {
-    infoCell.value = "Hướng dẫn: Dòng 5–6 là dữ liệu mẫu tham khảo (có thể xóa khi nhập). Các dòng bên dưới đã cài sẵn Dropdown chọn nhanh & xem mã lỗi tại Sheet 2.";
+    infoCell.value =
+      def.sampleRows.length === 0
+        ? "Mẫu sạch (đã xóa toàn bộ dữ liệu cũ) — anh/chị điền trực tiếp từ dòng 5 rồi bấm 'Upload Excel (.xlsx)' lên hệ thống."
+        : "Hướng dẫn: Dòng 5+ là dữ liệu mẫu tham khảo (có thể xóa khi nhập). Các dòng bên dưới đã cài sẵn Dropdown chọn nhanh & xem mã lỗi tại Sheet 2.";
     for (const sRow of def.sampleRows) {
       const r = ws.addRow(sRow);
       r.height = 21;
@@ -502,6 +514,8 @@ export async function GET(req: Request) {
       const filtered =
         type === "lab-all" || type === "lab-unified"
           ? labAll
+          : type === "lab-prop65"
+          ? labAll.filter((t) => t.taskCategory === "PROP65_32" || t.poNumber === "PROP65")
           : type === "lab-spec"
           ? labAll.filter((t) => t.taskCategory === "SPEC_REVIEW" || t.specTestType)
           : labAll.filter((t) => {
@@ -524,9 +538,7 @@ export async function GET(req: Request) {
         const wfTxt = LAB_WORKFLOW_LABELS[t.workflowStage || "COMPLETED"];
         if (type === "lab-spec") {
           return [
-            t.receivedDate || t.testDate,
             t.brand || "",
-            t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : "",
             t.developmentTeam || "",
             t.materialName || "",
             t.colorway,
@@ -534,11 +546,13 @@ export async function GET(req: Request) {
             t.application || "",
             t.materialType || "",
             t.submissionNo || "",
-            t.requestedLevel || "",
-            t.season || "",
-            wfTxt,
             t.conditionSummary,
+            t.season || "",
+            t.requestedLevel || "",
           ];
+        }
+        if (type === "lab-prop65") {
+          return [t.styleCode, t.collectionName || t.materialName || "", t.result === "PENDING" ? "WAITING" : t.result];
         }
         if (type === "lab-tan") {
           return [t.cutDate || t.testDate, t.brand || "", t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : "", t.materialName || "", t.colorway, t.vendor || "", t.cutQty || 0, t.testerName, wfTxt, t.conditionSummary];

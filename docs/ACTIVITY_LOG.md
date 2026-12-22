@@ -282,3 +282,33 @@
   - Thêm API **`src/app/api/import/tracking/route.ts`** (`POST` multipart `.xlsx`): tự nhận diện dòng tiêu đề cột (tương thích cả mẫu thống nhất lẫn file tracking cũ), tự chuyển **IN HOA**, tự tách mã lỗi, tuân thủ chặt RBAC (`DIRECTOR`/`LAB_MANAGER` Read-only `403`, Hải chỉ Merrell, Hằng chỉ CAT/Saucony, Hiệu luôn `PENDING`), ghi Audit Log.
   - Thêm component **`src/components/TrackingUploadButton.tsx`** gắn vào `/qc-check`, `/lab`, và `/claims`.
 - **Trạng thái kiểm thử:** **PASS toàn bộ** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes), **E2E Round-Trip 10/10 PASS** (Hải gửi thẳng Hiệu `READY_FOR_TEST`, `waitingCut = 0`, upload tự động `qa-unified` `3/3` dòng, `lab-unified` `3/3` dòng, `claims` `1/1` dòng, chặn Director `403`).
+
+## `[2026-12-22]` — Tinh chỉnh theo thực tế: Hằng/Hải (`Comment`, mẫu trắng), Hiệu 1-click `Bắt đầu test`, Long Prop 65 (`Stock/Collection/Status`) (`v2.5.1`)
+- **Hằng & Hải (`type=lab-spec`):** Mẫu Excel trắng thừa kế đúng **11 cột gốc** từ `TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx` (**0 dòng dữ liệu mẫu**). Khi upload ưu tiên lấy cột **`Comment`** đẩy thẳng sang hàng đợi của Hiệu.
+- **Hiệu:** Gộp còn **1 nút duy nhất `Bắt đầu test`** (bỏ hẳn nút `Đã test xong`) → chuyển thẳng sang `TESTED_PENDING_RESULT` (`result: "PENDING"`) để Long/Uyên/Hà nhập kết quả.
+- **Tân:** Tách riêng khỏi luồng chính, sẽ cấu hình luồng riêng sau.
+- **Long (Prop 65):** Thêm mẫu trắng **`type=lab-prop65`** & API **`module="PROP65"`** chỉ lấy **3 cột: `SKU/ STOCKS`, `COLLECTION NAME`, `STATUS`**.
+- **Sửa lỗi dò header Excel (`src/app/api/import/tracking/route.ts`):** Bỏ qua dòng gộp ô (merged banner/subtitle) & ưu tiên khớp chính xác tên cột (`Material` không nhầm `material type`).
+- **Trạng thái kiểm thử:** **PASS toàn bộ** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes), **Round-Trip `12/12 PASS`**.
+
+## `[2026-12-22]` — Upload Thẳng File Excel Tracking Gốc Đa Sheet + Tự Động Chống Trùng (`v2.5.2`)
+- **Mục tiêu thực tế:** Nhân sự **không cần đổi mẫu hay nhập lại** — chỉ cần bỏ thẳng đúng file Excel tracking hiện có đang làm hằng ngày lên hệ thống.
+- **Nâng cấp `src/app/api/import/tracking/route.ts`:**
+  - **`detectBestSheets()`:** Tự động quét toàn bộ sheet, bỏ qua `PIVOT` / `huong dan` / `sheet2` / `sheet6`, ưu tiên sheet mới/đang dùng (`2026`, `2025-NEWID` thay `OLDID`, `Sheet3` cho file chị Hà, `2024-2026` cho Prop 65, và đọc song song `2026` + `2026 (Dismissed)` cho Claims).
+  - **`findLastDataRow()`:** Dò chính xác dòng có dữ liệu cuối cùng, tránh rơi vào vùng dòng trống định dạng sẵn (`DE`: 982 dòng nhưng dữ liệu đến dòng 473; `3.1 `: 20,511 dòng nhưng dữ liệu đến ~17,594).
+  - **Mở rộng nhận diện cột gốc:** `ten vt`, `ten vat tu`, `so lab`, `ma de`, `outsole compound`, `sole name`, `colors`, `vendor`/`ncc`/`ncu`, `nhan ngay`, `type loai de`, `bonding`, `charge back`, `www sap no`, `sku/ stocks`, `collection name`, `status`.
+  - **Tự động lọc trùng (`dupCount`):** Upload lại file cũ chỉ nhập thêm dòng mới (bổ sung `color` vào khóa chống trùng của LAB để giữ đủ các dòng cùng Submission khác màu của Hằng/Hải).
+- **Nâng cấp `src/components/TrackingUploadButton.tsx`:** Hiển thị tên **sheet đã tự động đọc**, số dòng **nhập mới**, số dòng **bỏ qua / trùng** và hướng dẫn ngắn gọn.
+- **Trạng thái kiểm thử thực tế trên 11 file Excel gốc trong `TBS-QA/`:** **11/11 PASS** (tất cả lần upload thứ 2 trả **`importedCount: 0`**):
+  - `TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx` (`Hằng`): sheet `29.9` → **58 dòng mới** (đủ `Comment` → `READY_FOR_TEST`), lần 2: **0** (`58` trùng).
+  - `TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx` (`Hải`): sheet `29.9` → bỏ qua đúng 58 dòng CAT (Hải chỉ Merrell).
+  - `TRACKING TES PROP 65 - LONG.xlsx` (`Long`, `PROP65`): sheet `2024-2026` (bỏ `PIVOT`) → **397 dòng mới** (`SKU/STOCKS`, `COLLECTION NAME`, `STATUS`), lần 2: **0** (`400` trùng).
+  - `TRACKING 3.2 RESULTS - LONG.xlsx` (`Long`): sheet `Sheet1` → **398 dòng mới**, lần 2: **0** (`400` trùng).
+  - `RE.TEST MỚI UYÊN.xlsx` (`Uyên`): sheet `2025-NEWID` (bỏ `OLDID`) → **350 dòng mới**, lần 2: **0** (`400` trùng).
+  - `SLIP TEST 2024-2026 UYÊN.xlsx` (`Uyên`): sheet `Sheet1` → **81 dòng mới**, lần 2: **0** (`82` trùng).
+  - `TỔNG HỢP 3.1 RESULTS - UYÊN.xlsx` (`Uyên`): sheet `3.1 ` → **342 dòng mới**, lần 2: **0** (`342` trùng).
+  - `TRACKING IN ÉP - HÀ.xlsx` (`Hà`): sheet `Sheet1` → **29 dòng mới**, lần 2: **0** (`30` trùng).
+  - `Tracking Đế nhập kho - HÀ.xlsx` (`Hà`): sheet `DE` → **355 dòng mới**, lần 2: **0** (`400` trùng).
+  - `TRACKING 3.1 CHỊ HÀ SHEET 3; MÀU ĐỎ LÀ MỤC FAIL.xlsx` (`Hà`): sheet `Sheet3` → **247 dòng mới**, lần 2: **0** (`267` trùng).
+  - `TRACKING BẢO CLAIMS.xlsx` (`Bảo`): sheet `2026 (Dismissed)`, `2026` → **29 dòng mới** (26 active + 4 miễn phạt), lần 2: **0** (`29` trùng).
+- **Build & Test:** `npm run typecheck` (0 lỗi), `vitest` (`6/6`), `npm run build` (`48/48` routes).
