@@ -195,13 +195,14 @@ export function buildDashboardAnalytics(state: QmsDatabaseState, filter: Dashboa
     closed: state.capItems.filter((c) => c.status === "CLOSED" || c.status === "VERIFIED").length,
   };
 
-  // 4 LAB Facilities Summary
-  const labSummary = (["LAB_31", "LAB_32", "LAB_T2_TECH", "LAB_T34_PROD"] as const).map((fac) => {
+  // 2 Active LAB Facilities Summary (ignore PENDING tests when computing passRate)
+  const labSummary = (["LAB_31", "LAB_32"] as const).map((fac) => {
     const recs = state.labTests.filter((t) => t.facility === fac);
     const total = recs.length;
     const pass = recs.filter((t) => t.result === "PASS").length;
     const fail = recs.filter((t) => t.result === "FAIL").length;
-    const passRate = total > 0 ? Number(((pass / total) * 100).toFixed(1)) : 100;
+    const decided = pass + fail;
+    const passRate = decided > 0 ? Number(((pass / decided) * 100).toFixed(1)) : 100;
     return {
       facility: fac,
       label: LAB_FACILITY_LABELS[fac],

@@ -8,10 +8,75 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+// ============================================================================
+// TBS Group QMS — Trụ sở chính · Trung tâm Giày Mẫu (v2.3)
+// Địa chỉ: 5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh
+// Schema synchronized 1:1 with src/types/qms.ts & TBS-QA Excel templates
+// ============================================================================
+
 enum UserRole {
-  QC
-  FACTORY_MANAGER
+  ADMIN
   DIRECTOR
+  LAB_MANAGER
+  CLAIMS_MANAGER
+  QA
+  QA_LAB
+}
+
+enum TaskScope {
+  ADMIN_ALL
+  DIRECTOR_VIEW
+  LAB_MANAGER
+  CLAIMS_AND_INPUT_REVIEW
+  QA_DIEP_STOCK
+  QA_HIEN_CFM
+  QA_OAI_MATERIAL
+  QA_THOA_SAMPLE
+  LAB_TAN_CUT
+  LAB_HAI_MERRELL
+  LAB_HANG_CAT_SAUCONY
+  LAB_LONG_PROP65
+  LAB_UYEN_31_SLIP
+  LAB_HIEU_SKU
+  LAB_HA_COMPOUND_34
+}
+
+enum InspectionUnit {
+  DOI
+  CHIEC
+  CHI_TIET
+  TAM
+  MET
+}
+
+enum LabFacilityCode {
+  LAB_31
+  LAB_32
+}
+
+enum LabTestType {
+  BONDING
+  PHYSICAL
+  SAFETY
+  COLOR_FASTNESS
+  ABRASION
+}
+
+enum LabTaskCategory {
+  STANDARD_TEST
+  CUT_MATERIAL
+  SPEC_REVIEW
+  PROP65_32
+  LAB31_SLIP
+  TEST_EXECUTION
+  COMPOUND_34
+}
+
+enum LabBrand {
+  CAT
+  MERRELL
+  SAUCONY
+  OTHER
 }
 
 enum DefectSeverity {
@@ -23,6 +88,8 @@ enum DefectSeverity {
 enum InspectionType {
   INLINE
   ENDLINE
+  INPUT_AUDIT
+  PROCESS_AUDIT
 }
 
 enum SampleRound {
@@ -49,6 +116,32 @@ enum CfaResult {
   FAIL
 }
 
+enum LabResultValue {
+  PASS
+  FAIL
+  PENDING
+}
+
+enum LabSpecTestType {
+  COLOR
+  COMPLETE
+  REUSE
+}
+
+enum LabWorkflowStage {
+  WAITING_CUT
+  READY_FOR_TEST
+  TESTING
+  TESTED_PENDING_RESULT
+  COMPLETED
+  FAIL_WAIT_RETEST
+}
+
+enum LabTestStage {
+  FIRST_TEST
+  RETEST
+}
+
 enum ClaimStatus {
   OPEN
   INVESTIGATING
@@ -56,11 +149,32 @@ enum ClaimStatus {
   CLOSED
 }
 
+enum CapStatus {
+  OPEN
+  IN_PROGRESS
+  VERIFIED
+  CLOSED
+}
+
+enum RecycleCause {
+  SUBJECTIVE
+  OBJECTIVE
+}
+
+enum RecycleSource {
+  CUSTOMER_AUDIT
+  INSPECTION_ROOM
+  INPUT_QA
+}
+
 enum AlertType {
   RFT_DROP
   REPEAT_DEFECT_3X
   CFA_FAIL
   SUSPICIOUS_EDIT
+  LAB_FAIL
+  KPI_BREACH
+  REMINDER
 }
 
 enum AlertSeverity {
@@ -69,41 +183,56 @@ enum AlertSeverity {
 }
 
 model User {
-  id           String         @id @default(cuid())
-  employeeCode String         @unique @map("employee_code")
-  fullName     String         @map("full_name")
-  email        String         @unique
-  passwordHash String         @map("password_hash")
-  role         UserRole
-  isActive     Boolean        @default(true) @map("is_active")
-  avatarUrl    String?        @map("avatar_url")
-  lastLoginAt  DateTime?      @map("last_login_at")
-  createdAt    DateTime       @default(now()) @map("created_at")
-  updatedAt    DateTime       @updatedAt @map("updated_at")
+  id                String     @id @default(cuid())
+  employeeCode      String     @unique @map("employee_code")
+  fullName          String     @map("full_name")
+  title             String     @default("")
+  email             String     @unique
+  passwordHash      String     @map("password_hash")
+  passwordEnc       String?    @map("password_enc") // AES-256-GCM vault strictly for Admin-only recovery
+  passwordChangedAt DateTime?  @map("password_changed_at")
+  role              UserRole
+  taskScope         TaskScope? @map("task_scope")
+  canCfa            Boolean    @default(false) @map("can_cfa")
+  labAccess         Boolean    @default(false) @map("lab_access")
+  isActive          Boolean    @default(true) @map("is_active")
+  avatarUrl         String?    @map("avatar_url")
+  lastLoginAt       DateTime?  @map("last_login_at")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
 
-  workshops    UserWorkshop[]
-  qcRecords    QcInspection[] @relation("QcCreator")
-  cfaRecords   CfaInspection[] @relation("CfaCreator")
-  auditLogs    AuditLog[]
+  workshops      UserWorkshop[]
+  qcRecords      QcInspection[]  @relation("QcCreator")
+  cfaRecords     CfaInspection[] @relation("CfaCreator")
+  capItems       CapItem[]       @relation("CapCreator")
+  recycleRecords RecycleRecord[] @relation("RecycleCreator")
+  labTests       LabTestRecord[] @relation("LabCreator")
+  auditLogs      AuditLog[]
 
+  @@index([role])
+  @@index([taskScope])
   @@map("users")
 }
 
 model Workshop {
-  id            String   @id @default(cuid())
-  code          String   @unique
-  name          String
-  sortOrder     Int      @default(0) @map("sort_order")
-  rftTargetPct  Float    @default(95.0) @map("rft_target_pct")
-  rftWarningPct Float    @default(90.0) @map("rft_warning_pct")
-  isActive      Boolean  @default(true) @map("is_active")
+  id              String  @id @default(cuid())
+  code            String  @unique
+  name            String
+  sortOrder       Int     @default(0) @map("sort_order")
+  defectTargetPct Float   @default(5.0) @map("defect_target_pct")
+  rftTargetPct    Float   @default(95.0) @map("rft_target_pct")
+  rftWarningPct   Float   @default(90.0) @map("rft_warning_pct")
+  ownerNames      String? @map("owner_names")
+  isActive        Boolean @default(true) @map("is_active")
 
-  users         UserWorkshop[]
-  lines         Line[]
-  stages        Stage[]
-  qcInspections QcInspection[]
+  users          UserWorkshop[]
+  lines          Line[]
+  stages         Stage[]
+  qcInspections  QcInspection[]
   cfaInspections CfaInspection[]
-  claims        QualityClaim[]
+  claims         QualityClaim[]
+  capItems       CapItem[]
+  recycleRecords RecycleRecord[]
 
   @@map("workshops")
 }
@@ -119,11 +248,11 @@ model UserWorkshop {
 }
 
 model Line {
-  id         String   @id @default(cuid())
-  workshopId String   @map("workshop_id")
-  code       String   @unique
+  id         String  @id @default(cuid())
+  workshopId String  @map("workshop_id")
+  code       String  @unique
   name       String
-  isActive   Boolean  @default(true) @map("is_active")
+  isActive   Boolean @default(true) @map("is_active")
 
   workshop       Workshop        @relation(fields: [workshopId], references: [id], onDelete: Cascade)
   qcInspections  QcInspection[]
@@ -133,12 +262,12 @@ model Line {
 }
 
 model Stage {
-  id         String   @id @default(cuid())
-  workshopId String   @map("workshop_id")
-  code       String   @unique
+  id         String  @id @default(cuid())
+  workshopId String  @map("workshop_id")
+  code       String  @unique
   name       String
-  sortOrder  Int      @default(0) @map("sort_order")
-  isActive   Boolean  @default(true) @map("is_active")
+  sortOrder  Int     @default(0) @map("sort_order")
+  isActive   Boolean @default(true) @map("is_active")
 
   workshop       Workshop             @relation(fields: [workshopId], references: [id], onDelete: Cascade)
   qcInspections  QcInspection[]
@@ -172,22 +301,22 @@ model DefectCode {
 }
 
 model StyleCriticalPoint {
-  id           String      @id @default(cuid())
-  styleCode    String      @map("style_code")
-  stageId      String      @map("stage_id")
-  sampleRound  SampleRound @default(SMS) @map("sample_round")
-  title        String
-  description  String
-  checkMethod  String      @default("") @map("check_method")
-  okPhotoUrl   String?     @map("ok_photo_url")
-  ngPhotoUrl   String?     @map("ng_photo_url")
-  isActive     Boolean     @default(true) @map("is_active")
-  createdBy    String      @map("created_by")
-  createdBySnap Json       @map("created_by_snapshot")
-  createdAt    DateTime    @default(now()) @map("created_at")
-  updatedBy    String?     @map("updated_by")
-  updatedAt    DateTime    @updatedAt @map("updated_at")
-  editHistory  Json        @default("[]") @map("edit_history")
+  id            String      @id @default(cuid())
+  styleCode     String      @map("style_code")
+  stageId       String      @map("stage_id")
+  sampleRound   SampleRound @default(SMS) @map("sample_round")
+  title         String
+  description   String
+  checkMethod   String      @default("") @map("check_method")
+  okPhotoUrl    String?     @map("ok_photo_url")
+  ngPhotoUrl    String?     @map("ng_photo_url")
+  isActive      Boolean     @default(true) @map("is_active")
+  createdBy     String      @map("created_by")
+  createdBySnap Json        @map("created_by_snapshot")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedBy     String?     @map("updated_by")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  editHistory   Json        @default("[]") @map("edit_history")
 
   stage Stage @relation(fields: [stageId], references: [id])
 
@@ -196,37 +325,48 @@ model StyleCriticalPoint {
 }
 
 model QcInspection {
-  id              String         @id @default(cuid())
-  docNo           String         @unique @map("doc_no")
-  clientUuid      String         @unique @map("client_uuid")
-  inspectionDate  String         @map("inspection_date")
-  inspectionType  InspectionType @default(INLINE) @map("inspection_type")
-  workshopId      String         @map("workshop_id")
-  lineId          String         @map("line_id")
-  stageId         String         @map("stage_id")
-  soNumber        String         @map("so_number")
-  styleCode       String         @map("style_code")
-  sampleRound     SampleRound    @default(SMS) @map("sample_round")
-  workHourSlot    String         @map("work_hour_slot")
-  checkedQty      Int            @map("checked_qty")
-  passedQty       Int            @map("passed_qty")
-  defectiveQty    Int            @map("defective_qty")
-  totalDefects    Int            @map("total_defects")
-  criticalCount   Int            @default(0) @map("critical_count")
-  majorCount      Int            @default(0) @map("major_count")
-  minorCount      Int            @default(0) @map("minor_count")
-  rftPct          Float          @map("rft_pct")
-  notes           String         @default("")
-  defectsJson     Json           @default("[]") @map("defects_json")
-  photosJson      Json           @default("[]") @map("photos_json")
-  createdBy       String         @map("created_by")
-  createdBySnap   Json           @map("created_by_snapshot")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedBy       String?        @map("updated_by")
-  updatedAt       DateTime       @updatedAt @map("updated_at")
-  editHistory     Json           @default("[]") @map("edit_history")
-  isSuspiciousEdit Boolean       @default(false) @map("is_suspicious_edit")
-  isDeleted       Boolean        @default(false) @map("is_deleted")
+  id               String         @id @default(cuid())
+  docNo            String         @unique @map("doc_no")
+  clientUuid       String         @unique @map("client_uuid")
+  inspectionDate   String         @map("inspection_date")
+  inspectionType   InspectionType @default(PROCESS_AUDIT) @map("inspection_type")
+  workshopId       String         @map("workshop_id")
+  lineId           String         @map("line_id")
+  stageId          String         @map("stage_id")
+  soNumber         String         @map("so_number")
+  styleCode        String         @map("style_code")
+  patternName      String?        @map("pattern_name")
+  zoneName         String?        @map("zone_name")
+  processStageText String?        @map("process_stage_text")
+  sampleRound      SampleRound    @default(CONFIRM) @map("sample_round")
+  workHourSlot     String         @map("work_hour_slot") // Sáng | Chiều | Tăng ca
+  unit             InspectionUnit @default(DOI)
+  processMode      String?        @map("process_mode")
+  subTask          String?        @map("sub_task")
+  materialType     String?        @map("material_type")
+  materialGrade    String?        @map("material_grade")
+  usablePct        Float?         @map("usable_pct")
+  colorMatchOk     Boolean?       @map("color_match_ok")
+  checkedQty       Int            @map("checked_qty")
+  passedQty        Int            @map("passed_qty")
+  defectiveQty     Int            @map("defective_qty")
+  totalDefects     Int            @map("total_defects")
+  criticalCount    Int            @default(0) @map("critical_count")
+  majorCount       Int            @default(0) @map("major_count")
+  minorCount       Int            @default(0) @map("minor_count")
+  rftPct           Float          @map("rft_pct")
+  notes            String         @default("")
+  defectsJson      Json           @default("[]") @map("defects_json")
+  photosJson       Json           @default("[]") @map("photos_json")
+  remindersJson    Json           @default("[]") @map("reminders_json")
+  createdBy        String         @map("created_by")
+  createdBySnap    Json           @map("created_by_snapshot")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedBy        String?        @map("updated_by")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  editHistory      Json           @default("[]") @map("edit_history")
+  isSuspiciousEdit Boolean        @default(false) @map("is_suspicious_edit")
+  isDeleted        Boolean        @default(false) @map("is_deleted")
 
   creator  User     @relation("QcCreator", fields: [createdBy], references: [id])
   workshop Workshop @relation(fields: [workshopId], references: [id])
@@ -234,51 +374,52 @@ model QcInspection {
   stage    Stage    @relation(fields: [stageId], references: [id])
 
   @@index([inspectionDate, workshopId])
+  @@index([createdBy, inspectionDate])
   @@index([styleCode])
   @@index([soNumber])
   @@map("qc_inspections")
 }
 
 model CfaInspection {
-  id                   String       @id @default(cuid())
-  docNo                String       @unique @map("doc_no")
-  clientUuid           String       @unique @map("client_uuid")
-  inspectionDate       String       @map("inspection_date")
-  poNumber             String       @map("po_number")
-  soNumber             String       @default("") @map("so_number")
-  styleCode            String       @map("style_code")
-  customerName         String       @default("Export Buyer") @map("customer_name")
-  workshopId           String       @map("workshop_id")
-  lineId               String       @map("line_id")
-  lotSize              Int          @map("lot_size")
-  inspectionMethod     CfaMethod    @default(AQL) @map("inspection_method")
-  orderType            CfaOrderType @default(NORMAL) @map("order_type")
-  aqlMajor             Float        @default(2.5) @map("aql_major")
-  aqlMinor             Float        @default(4.0) @map("aql_minor")
-  codeLetter           String       @map("code_letter")
-  sampleSize           Int          @map("sample_size")
-  criticalAc           Int          @default(0) @map("critical_ac")
-  criticalRe           Int          @default(1) @map("critical_re")
-  majorAc              Int          @map("major_ac")
-  majorRe              Int          @map("major_re")
-  minorAc              Int          @map("minor_ac")
-  minorRe              Int          @map("minor_re")
-  actualCheckedQty     Int          @map("actual_checked_qty")
-  criticalCount        Int          @default(0) @map("critical_count")
-  majorCount           Int          @default(0) @map("major_count")
-  minorCount           Int          @default(0) @map("minor_count")
-  result               CfaResult
-  notes                String       @default("")
-  defectsJson          Json         @default("[]") @map("defects_json")
-  photosJson           Json         @default("[]") @map("photos_json")
-  createdBy            String       @map("created_by")
-  createdBySnap        Json         @map("created_by_snapshot")
-  createdAt            DateTime     @default(now()) @map("created_at")
-  updatedBy            String?      @map("updated_by")
-  updatedAt            DateTime     @updatedAt @map("updated_at")
-  editHistory          Json         @default("[]") @map("edit_history")
-  isSuspiciousEdit     Boolean      @default(false) @map("is_suspicious_edit")
-  isDeleted            Boolean      @default(false) @map("is_deleted")
+  id               String       @id @default(cuid())
+  docNo            String       @unique @map("doc_no")
+  clientUuid       String       @unique @map("client_uuid")
+  inspectionDate   String       @map("inspection_date")
+  poNumber         String       @map("po_number")
+  soNumber         String       @default("") @map("so_number")
+  styleCode        String       @map("style_code")
+  customerName     String       @default("Export Buyer") @map("customer_name")
+  workshopId       String       @map("workshop_id")
+  lineId           String       @map("line_id")
+  lotSize          Int          @map("lot_size")
+  inspectionMethod CfaMethod    @default(AQL) @map("inspection_method")
+  orderType        CfaOrderType @default(NORMAL) @map("order_type")
+  aqlMajor         Float        @default(2.5) @map("aql_major")
+  aqlMinor         Float        @default(4.0) @map("aql_minor")
+  codeLetter       String       @map("code_letter")
+  sampleSize       Int          @map("sample_size")
+  criticalAc       Int          @default(0) @map("critical_ac")
+  criticalRe       Int          @default(1) @map("critical_re")
+  majorAc          Int          @map("major_ac")
+  majorRe          Int          @map("major_re")
+  minorAc          Int          @map("minor_ac")
+  minorRe          Int          @map("minor_re")
+  actualCheckedQty Int          @map("actual_checked_qty")
+  criticalCount    Int          @default(0) @map("critical_count")
+  majorCount       Int          @default(0) @map("major_count")
+  minorCount       Int          @default(0) @map("minor_count")
+  result           CfaResult
+  notes            String       @default("")
+  defectsJson      Json         @default("[]") @map("defects_json")
+  photosJson       Json         @default("[]") @map("photos_json")
+  createdBy        String       @map("created_by")
+  createdBySnap    Json         @map("created_by_snapshot")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedBy        String?      @map("updated_by")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  editHistory      Json         @default("[]") @map("edit_history")
+  isSuspiciousEdit Boolean      @default(false) @map("is_suspicious_edit")
+  isDeleted        Boolean      @default(false) @map("is_deleted")
 
   creator  User     @relation("CfaCreator", fields: [createdBy], references: [id])
   workshop Workshop @relation(fields: [workshopId], references: [id])
@@ -294,6 +435,22 @@ model QualityClaim {
   id                    String      @id @default(cuid())
   claimNo               String      @unique @map("claim_no")
   claimYear             Int         @map("claim_year")
+  tbsNo                 String?     @map("tbs_no")
+  shipToCountry         String?     @map("ship_to_country")
+  sapNo                 String?     @map("sap_no")
+  itemNo                String?     @map("item_no")
+  sku                   String?
+  upperColor            String?     @map("upper_color")
+  lotQty                Int?        @map("lot_qty")
+  claimQty              Int?        @map("claim_qty")
+  bGradeQty             Int?        @map("b_grade_qty")
+  cGradeQty             Int?        @map("c_grade_qty")
+  sewingLine            String?     @map("sewing_line")
+  lastingLine           String?     @map("lasting_line")
+  inspectionDate        String?     @map("inspection_date")
+  shipDate              String?     @map("ship_date")
+  claimDate             String?     @map("claim_date")
+  isDismissed           Boolean     @default(false) @map("is_dismissed")
   poNumber              String      @map("po_number")
   styleCode             String      @map("style_code")
   customerName          String      @map("customer_name")
@@ -315,10 +472,153 @@ model QualityClaim {
 
   workshop Workshop @relation(fields: [responsibleWorkshopId], references: [id])
 
-  @@index([claimYear])
+  @@index([claimYear, isDismissed])
   @@index([poNumber])
   @@index([styleCode])
   @@map("quality_claims")
+}
+
+model CapItem {
+  id             String    @id @default(cuid())
+  capNo          String    @unique @map("cap_no")
+  weekNo         Int       @map("week_no")
+  monthNo        Int       @map("month_no")
+  yearNo         Int       @map("year_no")
+  workshopId     String    @map("workshop_id")
+  lineName       String    @map("line_name")
+  styleCode      String    @map("style_code")
+  issueTitle     String    @map("issue_title")
+  analysis       String
+  improvement    String
+  beforePhotoUrl String?   @map("before_photo_url")
+  afterPhotoUrl  String?   @map("after_photo_url")
+  targetDate     String    @map("target_date")
+  personInCharge String    @map("person_in_charge")
+  inspectorName  String    @map("inspector_name")
+  status         CapStatus @default(OPEN)
+  createdBy      String    @map("created_by")
+  createdBySnap  Json      @map("created_by_snapshot")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  editHistory    Json      @default("[]") @map("edit_history")
+
+  creator  User     @relation("CapCreator", fields: [createdBy], references: [id])
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+
+  @@index([status, yearNo, monthNo])
+  @@index([workshopId])
+  @@map("cap_items")
+}
+
+model RecycleRecord {
+  id            String        @id @default(cuid())
+  recordDate    String        @map("record_date")
+  weekNo        Int           @map("week_no")
+  monthNo       Int           @map("month_no")
+  yearNo        Int           @map("year_no")
+  workshopId    String        @map("workshop_id")
+  styleCode     String        @map("style_code")
+  poNumber      String        @map("po_number")
+  issueSummary  String        @map("issue_summary")
+  inspectedQty  Int           @map("inspected_qty")
+  reworkQty     Int           @map("rework_qty")
+  causeType     RecycleCause  @map("cause_type")
+  source        RecycleSource
+  handleMethod  String        @map("handle_method")
+  createdBy     String        @map("created_by")
+  createdBySnap Json          @map("created_by_snapshot")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  creator  User     @relation("RecycleCreator", fields: [createdBy], references: [id])
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+
+  @@index([yearNo, monthNo])
+  @@index([recordDate])
+  @@map("recycle_records")
+}
+
+model LabTestRecord {
+  id               String          @id @default(cuid())
+  reportNo         String          @unique @map("report_no")
+  testDate         String          @map("test_date")
+  weekNo           Int             @map("week_no")
+  monthNo          Int             @map("month_no")
+  yearNo           Int             @map("year_no")
+  facility           LabFacilityCode
+  testType           LabTestType      @map("test_type")
+  taskCategory       LabTaskCategory  @default(STANDARD_TEST) @map("task_category")
+  specTestType       LabSpecTestType? @map("spec_test_type")
+  workflowStage      LabWorkflowStage @default(COMPLETED) @map("workflow_stage")
+  testStage          LabTestStage     @default(FIRST_TEST) @map("test_stage")
+  brand              LabBrand         @default(MERRELL)
+  developmentTeam    String?          @map("development_team")
+  requestedLevel     String?          @map("requested_level")
+  materialName       String           @default("") @map("material_name")
+  pdName             String?          @map("pd_name")
+  vendor             String?
+  application        String?
+  materialType       String?          @map("material_type")
+  submissionNo       String?          @map("submission_no")
+  season             String?
+  outsoleCode        String?          @map("outsole_code")
+  moldCode           String?          @map("mold_code")
+  soleType           String?          @map("sole_type")
+  lotDate            String?          @map("lot_date")
+  hardnessSpec       String?          @map("hardness_spec")
+  reinforcement      String?
+  actualValue        String?          @map("actual_value")
+  failureCode        String?          @map("failure_code")
+  specDecision       String?          @map("spec_decision") // NEED_TEST | REUSE
+  retestRound        Int              @default(1) @map("retest_round")
+  parentTestId       String?          @map("parent_test_id")
+  isFinalPass        Boolean          @default(false) @map("is_final_pass")
+  collectionName     String?          @map("collection_name")
+  groupName          String?          @map("group_name")
+  rangeName          String?          @map("range_name")
+  receivedDate       String?          @map("received_date")
+  waitingReleaseDate String?          @map("waiting_release_date")
+  finishedDate       String?          @map("finished_date")
+  resendDate         String?          @map("resend_date")
+  cdResult           String?          @map("cd_result")
+  pbResult           String?          @map("pb_result")
+  slipResult         String?          @map("slip_result")
+  bondingResult      String?          @map("bonding_result")
+  flexingResult      String?          @map("flexing_result")
+  wpFlexingResult    String?          @map("wp_flexing_result")
+  washingResult      String?          @map("washing_result")
+  centrifugeResult   String?          @map("centrifuge_result")
+  uvResult           String?          @map("uv_result")
+  borrowSampleNote   String?          @map("borrow_sample_note")
+  skuCount           Int              @default(0) @map("sku_count")
+  cutQty             Int              @default(0) @map("cut_qty")
+  cutByName          String?          @map("cut_by_name")
+  cutDate            String?          @map("cut_date")
+  testedByName       String?          @map("tested_by_name")
+  testedDate         String?          @map("tested_date")
+  resultByName       String?          @map("result_by_name")
+  attachmentName     String?          @map("attachment_name")
+  attachmentUrl      String?          @map("attachment_url")
+  styleCode          String           @map("style_code")
+  colorway           String           @default("STD")
+  poNumber           String           @default("N/A") @map("po_number")
+  samplesTested      Int              @default(1) @map("samples_tested")
+  samplesFailed      Int              @default(0) @map("samples_failed")
+  result             LabResultValue   @default(PENDING)
+  conditionSummary   String           @default("") @map("condition_summary")
+  testerName         String           @map("tester_name")
+  photoUrl           String?          @map("photo_url")
+  createdBy          String           @map("created_by")
+  createdBySnap      Json             @map("created_by_snapshot")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  creator User @relation("LabCreator", fields: [createdBy], references: [id])
+
+  @@index([facility, testDate])
+  @@index([taskCategory, brand])
+  @@index([createdBy, testDate])
+  @@index([parentTestId])
+  @@map("lab_tests")
 }
 
 model SmartAlert {
@@ -365,5 +665,6 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
+  @@index([action, createdAt])
   @@map("audit_logs")
 }

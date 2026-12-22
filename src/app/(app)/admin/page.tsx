@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Download, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Users } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
 import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
@@ -10,13 +10,18 @@ interface UserWithStats extends SafeUser {
   stats: {
     qcTickets: number;
     cfaTickets: number;
+    recycleTickets?: number;
     labReports: number;
     capReports: number;
+    claimsCount?: number;
+    remindersSent?: number;
     totalChecked: number;
     totalDefects: number;
     avgRftPct: number | null;
     totalEdits: number;
     suspiciousEdits: number;
+    todayCount?: number;
+    kpiSummary?: string;
   };
 }
 
@@ -131,18 +136,26 @@ export default function AdminPage() {
           </p>
         </div>
 
-        <div className="flex rounded-xl bg-white p-1 ring-1 ring-[#e2e8f0]">
-          <button onClick={() => setTab("USERS")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "USERS" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
-            <Users className="h-3.5 w-3.5" /> {users.length || 15} Tài khoản cấp phát
-          </button>
-          {isAdmin && (
-            <button onClick={() => setTab("AUDIT")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "AUDIT" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
-              <History className="h-3.5 w-3.5" /> Audit Log (ALL)
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/api/admin/kpi-export"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#c2410c] hover:bg-orange-100"
+          >
+            <Download className="h-3.5 w-3.5" /> Xuất KPI 15 nhân sự (.xlsx)
+          </a>
+          <div className="flex rounded-xl bg-white p-1 ring-1 ring-[#e2e8f0]">
+            <button onClick={() => setTab("USERS")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "USERS" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+              <Users className="h-3.5 w-3.5" /> {users.length || 15} Tài khoản cấp phát
             </button>
-          )}
-          <button onClick={() => setTab("MASTER")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "MASTER" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
-            <Settings className="h-3.5 w-3.5" /> Cấu trúc Xưởng Mẫu
-          </button>
+            {isAdmin && (
+              <button onClick={() => setTab("AUDIT")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "AUDIT" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+                <History className="h-3.5 w-3.5" /> Audit Log (ALL)
+              </button>
+            )}
+            <button onClick={() => setTab("MASTER")} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold ${tab === "MASTER" ? "bg-[#008744] text-white" : "text-[#475569]"}`}>
+              <Settings className="h-3.5 w-3.5" /> Cấu trúc Xưởng Mẫu
+            </button>
+          </div>
         </div>
       </div>
 
@@ -178,7 +191,8 @@ export default function AdminPage() {
                     <th className="px-4 py-3">Nhân sự</th>
                     <th className="px-4 py-3">Chức danh / Phạm vi</th>
                     <th className="px-4 py-3">Vai trò RBAC</th>
-                    <th className="px-4 py-3 text-right">QA / CFA / LAB / CAP</th>
+                    <th className="px-4 py-3 text-right">Hôm nay</th>
+                    <th className="px-4 py-3">KPI Tự động (Đúng vai trò)</th>
                     <th className="px-4 py-3 text-right">RFT TB</th>
                     <th className="px-4 py-3 text-center">Bất thường</th>
                     {isAdmin && <th className="px-4 py-3 text-center">Mật khẩu (Admin)</th>}
@@ -214,7 +228,10 @@ export default function AdminPage() {
                           {ROLE_LABELS[u.role]}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{u.stats.qcTickets} / {u.stats.cfaTickets} / {u.stats.labReports} / {u.stats.capReports}</td>
+                      <td className="px-4 py-3 text-right font-extrabold text-[#008744] tabular-nums">{u.stats.todayCount ?? 0}</td>
+                      <td className="px-4 py-3 text-[11px] font-semibold text-slate-800">
+                        {u.stats.kpiSummary || `${u.stats.qcTickets}/${u.stats.cfaTickets}/${u.stats.labReports}`}
+                      </td>
                       <td className="px-4 py-3 text-right font-bold tabular-nums">{u.stats.avgRftPct !== null ? formatPct(u.stats.avgRftPct) : "—"}</td>
                       <td className="px-4 py-3 text-center">
                         {u.stats.suspiciousEdits > 0 ? (

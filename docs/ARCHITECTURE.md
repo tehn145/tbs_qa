@@ -1,8 +1,8 @@
 # KIẾN TRÚC HỆ THỐNG (SYSTEM ARCHITECTURE)
 
 > **Hệ thống QMS — TBS Group (Trung tâm Giày Mẫu)**  
-> **Cập nhật lần cuối:** `2026-12-19`  
-> **Phiên bản kiến trúc:** `v2.0.0` (Cập nhật **QA Pivot: 6 khâu Trung tâm Mẫu, 4 phòng LAB, CAP, Tái chế, 6 Sigma, RBAC 5 vai trò & 15 tài khoản thật**)
+> **Cập nhật lần cuối:** `2026-12-21`  
+> **Phiên bản kiến trúc:** `v2.3.0` (Đồng bộ hoàn toàn `prisma/schema.prisma`, `prisma/seed.ts`, `supabase/migrations/001_init_qms.sql`: 6 vai trò, 15 `TaskScope`, 2 phòng LAB `LAB_31`/`LAB_32`, 141 mã lỗi, 35 mã lỗi LAB, bảng `cap_items`, `recycle_records`, `lab_tests`, RLS toàn bộ 17 bảng)
 
 ---
 
@@ -21,7 +21,7 @@ Lựa chọn tối ưu cho một ứng dụng QMS nội bộ hiện đại, vừ
 | **Database** | **PostgreSQL 16** (tùy chọn **Supabase** managed hoặc Docker self-hosted nội bộ TBS) | Toàn vẹn quan hệ tốt, JSONB lưu `edit_history` linh hoạt, đánh index đa chiều cho Dashboard nhanh, hỗ trợ Realtime subscription |
 | **ORM & Validation** | **Prisma ORM** (hoặc Drizzle) + **Zod** | Type-safe xuyên suốt từ DB → API → UI, migration rõ ràng |
 | **Lưu trữ Ảnh (Storage)** | **S3-compatible Object Storage** (Supabase Storage / MinIO nội bộ / Cloudflare R2) | Tách rời file nhị phân khỏi DB, cấp Signed URL bảo mật |
-| **Xác thực & RBAC** | **Auth.js v5 / Custom JWT HTTP-only + bcrypt/Argon2** | Dễ kiểm soát vai trò (`QC`, `FACTORY_MANAGER`, `DIRECTOR`), phân vùng khu vực & khóa tài khoản tức thì |
+| **Xác thực & RBAC** | **Custom HMAC-SHA256 JWT HTTP-only (45 phút idle timeout) + bcrypt + AES-256-GCM vault (Admin-only)** | Phân tách 6 vai trò (`ADMIN`, `DIRECTOR`, `LAB_MANAGER`, `CLAIMS_MANAGER`, `QA`, `QA_LAB`) & 15 `TaskScope` cá nhân hóa ("ai chỉ làm việc của người đó") |
 | **AI Integration** | **Google Gemini API (`@google/genai`)** qua Server Route Handler | Bảo mật key phía server, Structured Outputs (JSON Schema) cho báo cáo 4M1E, hỗ trợ streaming chat cho AI Copilot |
 | **Export Excel / PDF** | **ExcelJS** (`.xlsx` có định dạng, tổng hợp, màu sắc, logo) + **Print CSS / Playwright PDF (hoặc `@react-pdf/renderer`)** | Xuất Excel chuẩn quản trị nhà máy & bản in A4 sắc nét gồm biểu đồ + nhận định AI |
 
@@ -111,7 +111,7 @@ erDiagram
 ### Danh sách Bảng & Trường Cốt lõi
 
 #### A. Tổ chức & Người dùng
-- `users`: `id`, `employee_code` (unique), `full_name`, `email` (unique), `password_hash`, `role` (`QC` | `FACTORY_MANAGER` | `DIRECTOR`), `is_active`, `avatar_url`, `last_login_at`, `created_at`, `updated_at`
+- `users`: `id`, `employee_code` (unique), `full_name`, `title`, `email` (unique), `password_hash`, `password_enc`, `password_changed_at`, `role` (`ADMIN` | `DIRECTOR` | `LAB_MANAGER` | `CLAIMS_MANAGER` | `QA` | `QA_LAB`), `task_scope`, `can_cfa`, `lab_access`, `is_active`, `avatar_url`, `last_login_at`, `created_at`, `updated_at`
 - `workshops`: `id`, `code` (VD: `CUT`, `STITCH`, `SOLE`, `LAST`, `FINISH`), `name`, `sort_order`, `rft_target_pct` (mặc định `95.0`), `rft_warning_pct` (mặc định `90.0`), `is_active`
 - `user_workshops`: `user_id`, `workshop_id` (nhiều-nhiều, hỗ trợ Trưởng xưởng phụ trách 1 hoặc nhiều khu)
 - `lines`: `id`, `workshop_id`, `code`, `name`, `is_active` (tổ/chuyền động cho xưởng mẫu)

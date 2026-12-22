@@ -7,6 +7,21 @@ import type { QualityClaim } from "@/types/qms";
 const CreateClaimSchema = z.object({
   claimNo: z.string().min(2),
   claimYear: z.number().int().min(2020).max(2035),
+  tbsNo: z.string().optional(),
+  shipToCountry: z.string().optional(),
+  sapNo: z.string().optional(),
+  sku: z.string().optional(),
+  upperColor: z.string().optional(),
+  lotQty: z.number().int().min(0).optional(),
+  claimQty: z.number().int().min(0).optional(),
+  bGradeQty: z.number().int().min(0).optional(),
+  cGradeQty: z.number().int().min(0).optional(),
+  sewingLine: z.string().optional(),
+  lastingLine: z.string().optional(),
+  inspectionDate: z.string().optional(),
+  shipDate: z.string().optional(),
+  claimDate: z.string().optional(),
+  isDismissed: z.boolean().optional(),
   poNumber: z.string().min(1),
   styleCode: z.string().min(1),
   customerName: z.string().min(1),
@@ -61,7 +76,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!canAccessClaims(session)) return NextResponse.json({ error: "Không đủ quyền tạo Claim." }, { status: 403 });
+  if (session.role === "DIRECTOR" || !canAccessClaims(session)) {
+    return NextResponse.json({ error: "Chỉ Trần Hoài Bảo (Claims) hoặc Admin được tạo hồ sơ Claim (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
+  }
 
   const body = await req.json();
   const parsed = CreateClaimSchema.safeParse(body);
@@ -106,7 +123,9 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!canAccessClaims(session)) return NextResponse.json({ error: "Không đủ quyền." }, { status: 403 });
+  if (session.role === "DIRECTOR" || !canAccessClaims(session)) {
+    return NextResponse.json({ error: "Chỉ Trần Hoài Bảo (Claims) hoặc Admin được cập nhật Claim / tỷ giá." }, { status: 403 });
+  }
 
   const body = (await req.json()) as {
     exchangeRateVnd?: number;

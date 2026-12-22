@@ -69,11 +69,11 @@ export default function LoginPage() {
     <main className="grid min-h-screen w-full grid-cols-1 bg-[#f8fafc] lg:grid-cols-12">
       <section className="relative flex min-h-[280px] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#008744] via-[#15803d] to-[#ea580c] p-6 sm:p-8 lg:col-span-6 xl:col-span-7 lg:min-h-screen lg:p-10">
         <img
-          src="/images/hq-campus-tbs.jpg"
-          alt="Trụ sở chính và Trung tâm Giày Mẫu TBS Group"
+          src="/images/tbs-company-real.jpg"
+          alt="Trụ sở chính TBS Group — HEAD OFFICE"
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/85 via-[#0f172a]/35 to-[#0f172a]/20" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/85 via-[#0f172a]/40 to-[#0f172a]/20" />
 
         <div className="relative z-10 flex items-center justify-between gap-4">
           <div className="inline-flex items-center gap-3 rounded-xl border border-white/25 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur-md">

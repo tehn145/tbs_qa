@@ -165,9 +165,6 @@ export function canAccessWorkshop(session: SessionPayload, workshopId: string): 
   return false;
 }
 
-export function defaultHomePath(user: Pick<SessionPayload, "role">): string {
-  if (user.role === "CLAIMS_MANAGER") return "/claims";
-  if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") return "/lab";
-  if (user.role === "QA") return "/qc-check";
-  return "/dashboard";
+export function defaultHomePath(_user: Pick<SessionPayload, "role">): string {
+  return "/overview";
 }

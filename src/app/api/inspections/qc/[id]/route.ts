@@ -10,20 +10,31 @@ const PatchQcSchema = z.object({
   reason: z.string().min(3, "Bắt buộc nhập lý do chỉnh sửa (tối thiểu 3 ký tự)"),
 });
 
+const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
+
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+    return NextResponse.json({ error: "Nhân sự LAB không thuộc phạm vi xem phiếu kiểm QA." }, { status: 403 });
+  }
   const { id } = await context.params;
   const state = readStore();
   const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
   if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QC" }, { status: 404 });
+  if (session.role === "QA" && record.createdBy !== session.userId) {
+    return NextResponse.json({ error: "Nhân viên QA chỉ được xem phiếu do chính mình lập." }, { status: 403 });
+  }
+  if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(record.createdBy)) {
+    return NextResponse.json({ error: "Chỉ được xem các phiếu đầu vào của anh Oai, chị Điệp và chị Hiền." }, { status: 403 });
+  }
   return NextResponse.json({ record });
 }
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || session.role === "CLAIMS_MANAGER") {
+  if (session.role !== "ADMIN" && session.role !== "QA") {
     return NextResponse.json({ error: "Không có quyền chỉnh sửa báo cáo QA." }, { status: 403 });
   }
 
@@ -38,8 +49,17 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
   if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QC" }, { status: 404 });
 
-  if ((session.role === "QA" || session.role === "QA_LAB") && record.createdBy !== session.userId) {
+  if (session.role === "QA" && record.createdBy !== session.userId) {
     return NextResponse.json({ error: "Nhân viên QA chỉ được sửa báo cáo do chính mình tạo." }, { status: 403 });
+  }
+
+  // Hard 24-hour (1-day) edit window rule — strictly enforced server-side
+  const ageHours = (Date.now() - new Date(record.createdAt).getTime()) / 3600000;
+  if (ageHours > 24) {
+    return NextResponse.json(
+      { error: "Phiếu kiểm đã quá thời hạn chỉnh sửa (chỉ được sửa trong vòng 1 ngày / 24 giờ kể từ lúc tạo)." },
+      { status: 403 }
+    );
   }
 
   const before = {
@@ -64,7 +84,6 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   );
 
   // Flag suspicious edit if edited > 2h after creation OR defectiveQty reduced OR edited >= 2 times
-  const ageHours = (Date.now() - new Date(record.createdAt).getTime()) / 3600000;
   const reducedDefects = nextDef < record.defectiveQty;
   const isSuspicious = record.isSuspiciousEdit || ageHours > 2 || reducedDefects || record.editHistory.length >= 1;
 

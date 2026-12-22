@@ -97,3 +97,9 @@
 ---
 
 *(Các lỗi mới phát sinh trong quá trình khởi tạo code, kiểm thử và triển khai sẽ được bổ sung liên tục phía dưới theo đúng cấu trúc trên.)*
+
+### `[2026-12-21]` - Lỗ hổng RBAC & `DIRECTOR Read-only` trên các route phụ (`cap`, `recycling`, `claims`, `critical-points`, `qc/[id]`, `cfa`) và `prisma/schema.prisma` lệch v1.0
+- **Mô tả lỗi:** Một số route phụ chỉ chặn `CLAIMS_MANAGER` nên để lọt quyền ghi cho `DIRECTOR` (Read-only), `LAB_MANAGER`, `QA_LAB`; `GET /api/inspections/qc/[id]` và `GET /api/inspections/cfa` thiếu scoping theo người; `claims/page.tsx` cộng cả claim `Dismissed` vào tổng thiệt hại USD/VND; `prisma/schema.prisma` còn ở v1.0 (thiếu `CapItem`, `RecycleRecord`, `LabTestRecord`, `TaskScope` và các cột v2.3).
+- **Nguyên nhân gốc:** Khi nâng cấp nhanh từ v1.0 sang v2.3 (15 tài khoản & 16 file Excel), các route mới và màn mới được siết chặt trước nhưng một số route cũ và file Prisma schema chưa được đồng bộ lại cùng lúc.
+- **Cách sửa:** Khóa chặt toàn bộ 6 route + 4 UI pages theo đúng ma trận RBAC ("ai chỉ làm việc của người đó", `DIRECTOR` chỉ xem); tách tổng tiền USD/VND theo tab `Active`/`Dismissed`; cập nhật 100% `prisma/schema.prisma`, `prisma/seed.ts`, `supabase/migrations/001_init_qms.sql` lên v2.3; sửa 2 chuỗi địa chỉ cũ còn sót (`5A Xuyên Á`).
+- **Quy tắc bắt buộc:** Mọi route `GET`/`POST`/`PATCH` đều phải dùng **allow-list** vai trò (`session.role === "ADMIN" || ...`) thay vì deny-list (`!== "CLAIMS_MANAGER"`), và mỗi lần thêm trường mới vào `src/types/qms.ts` bắt buộc cập nhật `prisma/schema.prisma` trong cùng commit.

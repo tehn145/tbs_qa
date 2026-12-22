@@ -193,9 +193,68 @@
 - `npm test`: **PASS** (`6/6` tests).
 - `npm run build` (`next@15.5.31`): **PASS** (`46/46` routes compiled).
 - Comprehensive RBAC & Workflow Smoke Test (`8/8` nhóm kiểm thử — MSNV thật, `141` mã lỗi gồm `E01–E09` CFM, TP LAB `vu.lt` cô lập đúng phòng LAB, Bảo chỉ xem Oai/Điệp/Hiền + nhắc nhở, 4 QA chặn chéo khu vực `403`, Hải/Hằng chặn chéo hãng `403`, Long Prop 65 `FAIL -> Retest PASS`, tải mẫu `.xlsx` `200`, PGĐ Read-only `403`): **PASS**.
+- **Tách riêng giao diện & mã lỗi cá nhân triệt để (v2.2):**
+  - **Sidebar cá nhân hóa** trong [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx) (ẩn toàn bộ mục thừa không thuộc phạm vi từng người).
+  - **`/qc-check`:** Tách thành 4 form riêng biệt (`Điệp`: `C01–C20`, `I01–I21`; `Hiền`: **CHỈ `E01–E09`** CFM; `Oai`: **CHỈ `V01–V20`** + So màu / Cấp độ / `% da xài được`; `Thoa`: `M01–M29`, `D01–D16`, `G01–G26`). Admin/PGĐ có switcher xem thử từng người.
+  - **`/lab`:** Tách giao diện riêng theo đúng file Excel từng nhân sự (`Tân`, `Hải`, `Hằng`, `Long`, `Uyên` 2 tab 3.1/Slip Test, `Hiệu` siêu tối giản 4 ô + tự cộng KPI, `Hà` 3 tab Compounds/Đế 3.4/In Ép). Chỉ TP LAB Vũ / PGĐ / Admin thấy tổng quan 4 phòng & KPI 7 nhân viên.
+  - **`/claims`:** Nâng cấp đủ cột theo `TRACKING BẢO CLAIMS.xlsx` (`TBS No`, `Ship to Country`, `SAP No`, `SKU`, `Qty / Claim / B-C`, `Chuyền may/gò`, tab `Active` / `Dismissed`).
+  - **Live UI Verification (`hien.ht` & `hieu.bv`):** **PASS** (0 console error, 0 lỗi 404; Hiền chỉ thấy đúng 4 menu & 9 mã lỗi `E01–E09`; Hiệu chỉ thấy 4 ô nhập SKU tối giản + tự cộng KPI).
+- **Tinh chỉnh theo phản hồi thực tế (v2.3):**
+  - Gỡ bỏ hoàn toàn **Lab T2 Công nghệ** (`LAB_T2_TECH`) và **Lab T3–T4 Sản xuất** (`LAB_T34_PROD`); chỉ giữ **Lab Mẫu 3.1 & 3.2 Testing** (kèm auto-migrate trong `readStore()` và tab Đế nhập kho 3.4 của Thu Hà).
+  - Thay ảnh trụ sở bằng **ảnh thật công ty** (`hình công ty.jpg` → [tbs-company-real.jpg](file:///d:/tbs_qc/public/images/tbs-company-real.jpg)) trên cả `/login` và `/overview`.
+  - Đặt **`/overview`** làm trang mặc định sau đăng nhập cho **tất cả tài khoản** (`defaultHomePath` & `homeHref`), kèm nút truy cập nhanh vào đúng không gian làm việc của từng vai trò.
+  - Thống nhất nhập **Tracking trực tiếp ngay trên hệ thống web** (`Nhập Tracking QA` / `Nhập Tracking LAB`).
 
 ---
 
 ### 3. Việc tiếp theo cần làm
 1. Lấy ý kiến Giám đốc chiều nay để bổ sung/chỉnh sửa danh mục mã lỗi, công đoạn hoặc biểu mẫu riêng của TBS (cập nhật trực tiếp trong `/admin` hoặc `src/lib/server/seed-data.ts`).
 2. Kết nối **Supabase** (`DATABASE_URL`, `DIRECT_URL`, Storage `qms-evidence`), gắn `GEMINI_API_KEY` và nâng cấp `next` lên bản vá `CVE-2025-66478` trước khi deploy production trên **Vercel**.
+
+## `[2026-12-21]` — Kiểm tra tổng thể cuối cùng & Chuẩn bị sẵn sàng gắn Supabase (`v2.3.1`)
+- **Rà soát toàn bộ API Routes (26 routes) & UI pages:**
+  - **Sửa lỗi phân quyền `Read-only` & `ai chỉ làm việc của người đó`:**
+    - `src/app/api/cap/route.ts` + `src/app/(app)/cap/page.tsx`: Chặn `DIRECTOR` (Read-only), `LAB_MANAGER`, `QA_LAB`, `CLAIMS_MANAGER` khỏi ghi/sửa CAP; ẩn nút `+ Lập báo cáo CAP mới` và dropdown đổi trạng thái với tài khoản chỉ xem.
+    - `src/app/api/recycling/route.ts` + `src/app/(app)/recycling/page.tsx`: Chặn `DIRECTOR`, `LAB_MANAGER`, `QA_LAB`, `CLAIMS_MANAGER` khỏi xem/ghi tái chế; chỉ `ADMIN` và `QA_THOA_SAMPLE` (Trần Thị Kim Thoa) được ghi nhận lỗi tái chế.
+    - `src/app/api/claims/route.ts` + `src/app/(app)/claims/page.tsx`: Chặn `DIRECTOR` ghi/sửa Claim và đổi tỷ giá (`POST`/`PATCH` 403); sửa thẻ tổng hợp USD/VND tính riêng theo tab `Active` / `Dismissed` (miễn phạt) kèm số đếm từng tab và reset form sau khi lưu.
+    - `src/app/api/critical-points/route.ts` + `src/app/(app)/critical-points/page.tsx`: Chặn `DIRECTOR`, `LAB_MANAGER`, `QA_LAB`, `CLAIMS_MANAGER` khỏi tạo/sửa điểm trọng yếu mã giày.
+    - `src/app/api/inspections/qc/[id]/route.ts`: Bổ sung scoping cho `GET` (`QA` chỉ xem phiếu của mình; `CLAIMS_MANAGER` chỉ xem phiếu của Oai/Điệp/Hiền; chặn LAB) và siết chặt `PATCH`.
+    - `src/app/api/inspections/cfa/route.ts`: Bổ sung kiểm tra `canAccessCfa` cho `GET`.
+    - `src/app/api/export/excel/route.ts`: Giới hạn xuất file Excel tổng hợp cho `ADMIN` / `DIRECTOR`, đồng bộ màu TBS Green `#008744` & Amber `#EA580C`, bổ sung 2 sheet **LAB 3.1 & 3.2** và **CAP & Tái chế**.
+  - **Sửa địa chỉ cũ còn sót (`5A Xuyên Á` → `5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM`)** trong `src/app/(app)/reports/page.tsx` và `src/lib/server/ai-service.ts`.
+- **Đồng bộ hoàn toàn Schema Supabase / Prisma v2.3:**
+  - Cập nhật `prisma/schema.prisma` khớp 1:1 với `src/types/qms.ts` (6 roles, 15 `TaskScope`, `LAB_31`/`LAB_32`, bảng `CapItem`, `RecycleRecord`, `LabTestRecord`, toàn bộ trường Claim/QA/LAB mới).
+  - Cập nhật `prisma/seed.ts` seed đầy đủ dữ liệu mẫu (15 users, 141 mã lỗi, QA, CFA, Claims, CAP, Recycle, LAB 3.1 & 3.2, `chain_kpis`).
+  - Cập nhật `supabase/migrations/001_init_qms.sql` bật RLS cho toàn bộ 17 bảng và bucket `qms-evidence`.
+- **Cập nhật tài liệu quản trị:** `docs/PROJECT_OVERVIEW.md`, `docs/ARCHITECTURE.md`, `docs/EXP_LOG.md`, `docs/ACTIVITY_LOG.md`.
+- **Trạng thái kiểm thử:** **PASS toàn bộ** — `npx prisma validate` OK, `npm run typecheck` (0 lỗi), `npm test` (`6/6`), `npm run build` (`46/46` routes), RBAC & Excel live smoke test **`31/31 PASS`** (15 users, 141 mã lỗi `V:20, C:20, I:21, M:29, D:16, G:26, E:9`, chỉ còn `LAB_31`/`LAB_32`, 12/12 mẫu Tracking `.xlsx` tải OK).
+
+## `[2026-12-22]` — Hoàn thiện Quy trình Liên kết LAB 4 Bước, Tối giản Form QA & Excel Tracking/Report Đẹp (`v2.4.0`)
+- **Luồng liên kết thực tế Phòng LAB (`Hải/Hằng → Tân → Hiệu → Long/Uyên/Hà`):**
+  - **Bước 1 — Hải (Merrell) & Hằng (CAT/Saucony):** Nhập Spec kinh doanh chọn **`Test Color`** (liệu nhắc lại khác màu) / **`Test Complete`** (liệu mới hoàn toàn) / **`Dùng lại`**; tự chuyển hàng đợi `WAITING_CUT` sang Tân.
+  - **Bước 2 — Tân:** Nhìn thấy hàng đợi `WAITING_CUT` từ Hải & Hằng → bấm 1 click **`Đã cắt → Chuyển Hiệu test`** (`READY_FOR_TEST`).
+  - **Bước 3 — Hiệu:** Nhìn thấy hàng đợi `READY_FOR_TEST` & `TESTING` → cập nhật **`Bắt đầu test`** / **`Đã test xong (Chờ nhập KQ)`** (`result = PENDING`, **chưa có PASS/FAIL**).
+  - **Bước 4 — Long / Uyên / Hà:** Nhìn thấy hàng đợi `TESTED_PENDING_RESULT` → nhập **`PASS`/`FAIL`**, chọn **`Test lần đầu` / `Retest`**, **lần thứ mấy**, **mã lỗi** (35 mã WTM/ST/WH khi FAIL), **số thực tế**, và **Prop 65 (`Cd` / `Pb`)** cho Long.
+  - **API:** Bổ sung `PATCH /api/lab` với phân quyền allow-list chặt chẽ theo từng bước (`MARK_CUT`, `START_TEST`, `FINISH_TEST_PENDING_RESULT`, `ENTER_RESULT`).
+- **Tối giản Form QA (`/qc-check`) & chuẩn hóa thuật ngữ:**
+  - Chuẩn hóa **Hiền = Giày CFM (Conform)**; **Điệp = Chi tiết từng mã giày**; **Oai = Vật tư đầu vào (Da/PU/Mesh)**; **Bảo = Claims & Giám sát/nhắc nhở QA**.
+  - Rút gọn form: **Ngày kiểm**, **Khu** (dropdown), **Công đoạn** (**tự nhập + gợi ý `<datalist>`**), **Mã Stock**, **Pattern Name**, **3 khung giờ (`Sáng` / `Chiều` / `Tăng ca`)**, **Đơn vị tính**.
+  - Tự migrate khung giờ cũ trong `store.ts` để biểu đồ Dashboard đồng bộ 3 khung ca.
+- **Nâng cấp xuất Excel (`/api/export/tracking-template`):**
+  - Thiết kế lại chuẩn đẹp (banner TBS Green `#008744`, freeze header, AutoFilter, zebra rows, **Data Validation dropdown**, Landscape A4, Sheet 2 **Hướng dẫn & Mã lỗi**).
+  - Hỗ trợ cả **`?mode=template`** (Mẫu Tracking tham khảo) và **`?mode=report`** (**Báo cáo thực tế** dữ liệu thật có tô màu `PASS`/`FAIL`/`CHỜ KQ`) — thêm nút tải trực tiếp ở `/lab`, `/qc-check`, `/claims`.
+- **Đồng bộ `prisma/schema.prisma` & `prisma/seed.ts` lên `v2.4.0`**.
+- **Trạng thái kiểm thử:** **PASS toàn bộ (`v2.4.0`)** — `npx prisma validate` OK, `npm run typecheck` (0 lỗi), `npm test` (`6/6`), `npm run build` (`46/46` routes), **E2E Pipeline & RBAC Smoke Test `19/19 PASS`** (đủ 4 bước liên kết `Hải → Tân → Hiệu → Long (FAIL lần 1 + Retest lần 2 PASS)`, chặn `403` đúng người, form QA tối giản `Sáng/Chiều/Tăng ca` + `Giày CFM (Conform)`, tải đủ **12/12 Mẫu Tracking `.xlsx`** & **12/12 Báo cáo thực tế `.xlsx`**).
+
+## `[2026-12-22]` — Khóa sửa phiếu 24h, Tải từng phiếu `.xlsx`, Kiểm toán không trùng quyền & KPI 15 nhân sự (`v2.4.1`)
+- **Khóa chỉnh sửa sau 1 ngày (24 giờ):**
+  - Server-side `src/app/api/inspections/qc/[id]/route.ts`: Chặn cứng `403` nếu `ageHours > 24` kể từ `createdAt` (áp dụng cả QA & Admin).
+  - UI `src/app/(app)/records/page.tsx`: Hiển thị trạng thái `Sửa được (Xh)` hoặc `🔒 Khóa sửa (>1 ngày)` trực tiếp trên bảng và khóa form trong modal chi tiết.
+- **Tải xuống từng phiếu kiểm `.xlsx`:**
+  - Mới: `src/app/api/inspections/qc/[id]/export/route.ts` (banner TBS Green `#008744`, thông tin phiếu, KPI Đạt/Lỗi/RFT, danh sách lỗi, ảnh minh chứng, nhắc nhở & Audit Trail; RBAC giống `GET`).
+  - Nút tải `.xlsx` có ngay trên từng dòng bảng và trong modal chi tiết tại `/records`.
+- **KPI tự động cho toàn bộ 15 nhân sự (không trùng quyền):**
+  - Mới: `src/lib/server/kpi.ts` + `src/app/api/admin/kpi-export/route.ts` (xuất Excel KPI 15 nhân sự cho `ADMIN` & `DIRECTOR`).
+  - Hiển thị trực tiếp trên `/admin` (cột `Hôm nay` + `KPI Tự động`) và thanh KPI cá nhân trên `/records` (cho Bảo & 4 QA).
+- **Tinh chỉnh UI:** Căn thẳng text trong `<select>` trên `/qc-check`.
+- **Trạng thái kiểm thử:** **PASS toàn bộ** — `npm run typecheck` (0 lỗi), `npm test` (`6/6`), `npm run build` (`47/47` routes), **Audit 15 nhân sự · RBAC · Khóa 24h · Export `.xlsx` `19/19 PASS`**.

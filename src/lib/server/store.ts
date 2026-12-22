@@ -84,6 +84,67 @@ export function readStore(): QmsDatabaseState {
             dirty = true;
           }
         }
+        // Remap retired T2/T3-T4 lab facilities cleanly & backfill workflow pipeline metadata
+        const hasPipelineSeed = parsed.labTests.some((lt) => lt.workflowStage === "WAITING_CUT" || lt.workflowStage === "READY_FOR_TEST" || lt.workflowStage === "TESTED_PENDING_RESULT");
+        for (const lt of parsed.labTests) {
+          const facStr = lt.facility as string;
+          if (facStr === "LAB_T2_TECH" || facStr === "LAB_T34_PROD") {
+            lt.facility = facStr === "LAB_T2_TECH" ? "LAB_31" : "LAB_32";
+            dirty = true;
+          }
+          if (!lt.workflowStage) {
+            lt.workflowStage = lt.result === "FAIL" ? "FAIL_WAIT_RETEST" : lt.result === "PENDING" ? "TESTED_PENDING_RESULT" : "COMPLETED";
+            dirty = true;
+          }
+          if (!lt.testStage) {
+            lt.testStage = (lt.retestRound || 1) > 1 ? "RETEST" : "FIRST_TEST";
+            dirty = true;
+          }
+        }
+        // Seed connected pipeline demo rows once if upgrading from an older local store
+        if (!hasPipelineSeed) {
+          const existingIds = new Set(parsed.labTests.map((t) => t.id));
+          for (const sl of seed.labTests) {
+            if (!existingIds.has(sl.id) && sl.id.startsWith("lab-pipe-")) {
+              parsed.labTests.unshift(sl);
+              dirty = true;
+            }
+          }
+        }
+        // Normalize legacy 6 work hour slots to the simplified 3 shifts (Sáng / Chiều / Tăng ca)
+        const mapSlot = (s: string): string => {
+          if (s === "Sáng" || s === "Chiều" || s === "Tăng ca") return s;
+          if (s.startsWith("06:") || s.startsWith("08:") || s.startsWith("10:")) return "Sáng";
+          if (s.startsWith("12:") || s.startsWith("14:")) return "Chiều";
+          if (s.includes("Tăng ca") || s.startsWith("16:")) return "Tăng ca";
+          return "Sáng";
+        };
+        for (const qc of parsed.qcInspections) {
+          const mapped = mapSlot(qc.workHourSlot);
+          if (mapped !== qc.workHourSlot) {
+            qc.workHourSlot = mapped;
+            dirty = true;
+          }
+          if (!qc.patternName) {
+            qc.patternName = qc.styleCode;
+            dirty = true;
+          }
+          if (!qc.zoneName) {
+            qc.zoneName =
+              qc.workshopId === "ws-cut"
+                ? "Chặt"
+                : qc.workshopId === "ws-print"
+                ? "In"
+                : qc.workshopId === "ws-stitch"
+                ? "Mũ"
+                : qc.workshopId === "ws-sole"
+                ? "Đế"
+                : qc.workshopId === "ws-last"
+                ? "Gò"
+                : "Đầu vào";
+            dirty = true;
+          }
+        }
         globalThis.__tbsQmsMemoryStoreV2 = parsed;
         if (dirty) persistStore(parsed);
         return parsed;

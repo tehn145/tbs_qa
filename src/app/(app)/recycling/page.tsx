@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Recycle, X } from "lucide-react";
 import { formatDateVi, formatNumber, formatPct, todayYmd } from "@/lib/format";
-import type { MasterDataBundle, RecycleCause, RecycleRecord, RecycleSource } from "@/types/qms";
+import type { MasterDataBundle, RecycleCause, RecycleRecord, RecycleSource, SafeUser } from "@/types/qms";
 
 export default function RecyclingPage() {
+  const [user, setUser] = useState<SafeUser | null>(null);
   const [master, setMaster] = useState<MasterDataBundle | null>(null);
   const [items, setItems] = useState<RecycleRecord[]>([]);
   const [summary, setSummary] = useState({ totalInspected: 0, totalRework: 0, blockRatePct: 0, targetPct: 2, subjectiveQty: 0, objectiveQty: 0, customerAuditQty: 0, inspectionRoomQty: 0 });
@@ -35,8 +36,11 @@ export default function RecyclingPage() {
   }, [month]);
 
   useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
     fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
   }, []);
+
+  const canWrite = user?.role === "ADMIN" || user?.taskScope === "QA_THOA_SAMPLE";
 
   useEffect(() => {
     load();
@@ -71,9 +75,11 @@ export default function RecyclingPage() {
             <option value="ALL">Tất cả tháng</option>
             {[12, 11, 10, 9, 8].map((m) => <option key={m} value={m}>Tháng {m}/2026</option>)}
           </select>
-          <button onClick={() => setModalOpen(true)} className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white hover:bg-[#15803d]">
-            <Plus className="h-4 w-4" /> Ghi nhận tái chế
-          </button>
+          {canWrite && (
+            <button onClick={() => setModalOpen(true)} className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white hover:bg-[#15803d]">
+              <Plus className="h-4 w-4" /> Ghi nhận tái chế
+            </button>
+          )}
         </div>
       </div>
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Eye, FolderKanban, History, Printer, Search, X } from "lucide-react";
-import { formatDateTimeVi, formatDateVi, formatPct } from "@/lib/format";
+import { AlertTriangle, Download, Eye, FolderKanban, History, Lock, Printer, Search, X } from "lucide-react";
+import { formatDateTimeVi, formatDateVi, formatPct, todayYmd } from "@/lib/format";
 import type { CfaInspection, MasterDataBundle, QcInspection, SafeUser } from "@/types/qms";
 
 export default function RecordsPage() {
@@ -100,17 +100,26 @@ export default function RecordsPage() {
     load();
   };
 
+  const today = todayYmd();
+  const isLocked24h = (createdAt: string) => (Date.now() - new Date(createdAt).getTime()) / 3600000 > 24;
+  const remainingEditHours = (createdAt: string) => Math.max(0, 24 - (Date.now() - new Date(createdAt).getTime()) / 3600000);
+  const kpiTodayCount = qcList.filter((r) => r.inspectionDate === today).length;
+  const kpiTotalChecked = qcList.reduce((s, r) => s + r.checkedQty, 0);
+  const kpiTotalDefects = qcList.reduce((s, r) => s + r.totalDefects, 0);
+  const kpiAvgRft = qcList.length > 0 ? Number((qcList.reduce((s, r) => s + r.rftPct, 0) / qcList.length).toFixed(1)) : 100;
+  const kpiReminders = qcList.reduce((s, r) => s + (r.reminders?.length || 0), 0);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-            <FolderKanban className="h-6 w-6 text-blue-600" /> Kho Phiếu kiểm lỗi & Phiếu kiểm hàng
+            <FolderKanban className="h-6 w-6 text-blue-600" /> Kho Phiếu kiểm lỗi &amp; Phiếu kiểm hàng
           </h1>
             <p className="text-sm text-slate-500">
               {user?.role === "CLAIMS_MANAGER"
-                ? "Chế độ kiểm soát phiếu đầu vào (anh Oai · chị Điệp · chị Hiền) — Xem & gửi nhắc nhở"
-                : "Tra cứu đa tiêu chí, phóng to ảnh minh chứng watermark & xem Audit Trail trước/sau"}
+                ? "Chế độ giám sát & nhắc nhở QA (anh Oai · chị Điệp · chị Hiền) — Tải từng phiếu & theo dõi KPI"
+                : "Phiếu kiểm chỉ được chỉnh sửa trong vòng 1 ngày (24h) · Hỗ trợ tải xuống từng phiếu (.xlsx)"}
             </p>
         </div>
 
@@ -126,6 +135,28 @@ export default function RecordsPage() {
           ))}
         </div>
       </div>
+
+      {/* Personal / Scope KPI Summary Strip */}
+      {tab === "QC" && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="text-[11px] font-semibold text-slate-500">Phiếu hôm nay / Tổng phiếu</div>
+            <div className="mt-1 text-2xl font-extrabold text-[#008744] tabular-nums">{kpiTodayCount} <span className="text-sm font-semibold text-slate-400">/ {qcList.length}</span></div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="text-[11px] font-semibold text-slate-500">Tổng SL kiểm / Điểm lỗi</div>
+            <div className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">{kpiTotalChecked} <span className="text-sm font-semibold text-rose-600">/ {kpiTotalDefects}</span></div>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="text-[11px] font-semibold text-emerald-800">RFT trung bình</div>
+            <div className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">{formatPct(kpiAvgRft)}</div>
+          </div>
+          <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
+            <div className="text-[11px] font-semibold text-orange-800">Lượt nhắc nhở ghi nhận</div>
+            <div className="mt-1 text-2xl font-extrabold text-[#ea580c] tabular-nums">{kpiReminders}</div>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -182,29 +213,47 @@ export default function RecordsPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{formatDateVi(r.inspectionDate)} · {r.workHourSlot}</td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold">{master?.workshops.find((w) => w.id === r.workshopId)?.name}</div>
-                      <div className="text-[11px] text-slate-500">{master?.lines.find((l) => l.id === r.lineId)?.name}</div>
+                      <div className="font-semibold">{r.zoneName || master?.workshops.find((w) => w.id === r.workshopId)?.name}</div>
+                      <div className="text-[11px] text-slate-500">{r.processStageText || master?.lines.find((l) => l.id === r.lineId)?.name}</div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-bold text-blue-700">{r.styleCode}</div>
-                      <div className="text-[11px] text-slate-500">{r.soNumber}</div>
+                      <div className="text-[11px] text-slate-500">{r.patternName || r.soNumber}</div>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       <b>{r.checkedQty}</b> / <span className="font-bold text-rose-600">{r.totalDefects}</span>
                     </td>
                     <td className="px-4 py-3 text-right font-extrabold tabular-nums">{formatPct(r.rftPct)}</td>
-                    <td className="px-4 py-3 text-slate-700">{r.createdBySnap.fullName}</td>
+                    <td className="px-4 py-3 text-slate-700">
+                      <div>{r.createdBySnap.fullName}</div>
+                      {isLocked24h(r.createdAt) ? (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400">
+                          <Lock className="h-2.5 w-2.5" /> Khóa sửa (&gt;1 ngày)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-[#008744]">Sửa được ({remainingEditHours(r.createdAt).toFixed(0)}h)</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => {
-                          setSelectedQc(r);
-                          setEditDefQty(r.defectiveQty);
-                          setEditMsg("");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-blue-100 hover:text-blue-700"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> Xem
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => {
+                            setSelectedQc(r);
+                            setEditDefQty(r.defectiveQty);
+                            setEditMsg("");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-blue-100 hover:text-blue-700"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Xem
+                        </button>
+                        <a
+                          href={`/api/inspections/qc/${r.id}/export`}
+                          title="Tải xuống phiếu kiểm (.xlsx)"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#ecfdf5] px-2 py-1.5 text-[11px] font-bold text-[#065f46] hover:bg-[#d1fae5]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -261,6 +310,12 @@ export default function RecordsPage() {
                 <p className="text-xs text-slate-500">Tạo bởi: <b>{selectedQc.createdBySnap.fullName}</b> · {formatDateTimeVi(selectedQc.createdAt)}</p>
               </div>
               <div className="flex gap-2">
+                <a
+                  href={`/api/inspections/qc/${selectedQc.id}/export`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#008744] px-3 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+                >
+                  <Download className="h-3.5 w-3.5" /> Tải phiếu (.xlsx)
+                </a>
                 <button onClick={() => window.print()} className="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"><Printer className="h-4 w-4" /></button>
                 <button onClick={() => setSelectedQc(null)} className="rounded-lg bg-slate-100 p-2"><X className="h-4 w-4" /></button>
               </div>
@@ -298,17 +353,29 @@ export default function RecordsPage() {
             )}
 
             {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id)) && (
-              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="text-xs font-bold text-slate-800">Chỉnh sửa số đôi lỗi (Bắt buộc ghi Audit Trail)</div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                  <input type="number" min={0} value={editDefQty} onChange={(e) => setEditDefQty(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
-                  <input placeholder="Lý do chỉnh sửa..." value={editReason} onChange={(e) => setEditReason(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" />
+              isLocked24h(selectedQc.createdAt) ? (
+                <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
+                  <Lock className="h-4 w-4 text-slate-500" />
+                  Phiếu kiểm đã quá thời hạn chỉnh sửa (1 ngày / 24 giờ kể từ lúc tạo). Không thể chỉnh sửa thêm.
                 </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-blue-700">{editMsg}</span>
-                  <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật & Ghi vết</button>
+              ) : (
+                <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                    <span>Chỉnh sửa số lượng lỗi (Bắt buộc ghi Audit Trail)</span>
+                    <span className="rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10px] font-bold text-[#065f46]">
+                      Còn {remainingEditHours(selectedQc.createdAt).toFixed(1)}h để sửa
+                    </span>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <input type="number" min={0} value={editDefQty} onChange={(e) => setEditDefQty(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                    <input placeholder="Lý do chỉnh sửa..." value={editReason} onChange={(e) => setEditReason(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-blue-700">{editMsg}</span>
+                    <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật &amp; Ghi vết</button>
+                  </div>
                 </div>
-              </div>
+              )
             )}
 
             {(user?.role === "CLAIMS_MANAGER" || user?.role === "ADMIN") && (

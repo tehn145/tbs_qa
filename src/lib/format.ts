@@ -59,12 +59,9 @@ export function todayYmd(): string {
 
 export function currentWorkHourSlot(): string {
   const h = new Date().getHours();
-  if (h < 8) return "06:30-07:30";
-  if (h < 10) return "08:30-09:30";
-  if (h < 12) return "10:30-11:30";
-  if (h < 14) return "12:30-13:30";
-  if (h < 16) return "14:30-15:30";
-  return "16:30-17:30 (Tăng ca)";
+  if (h < 12) return "Sáng";
+  if (h < 17) return "Chiều";
+  return "Tăng ca";
 }
 
 export function getVietnameseGreeting(date: Date = new Date()): {

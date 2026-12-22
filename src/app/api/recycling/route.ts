@@ -27,7 +27,9 @@ const CreateSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Tài khoản chỉ có quyền phân hệ Claim." }, { status: 403 });
+  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+    return NextResponse.json({ error: "Tài khoản này không thuộc phạm vi báo cáo tái chế." }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const month = url.searchParams.get("month");
@@ -59,7 +61,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Không đủ quyền." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.taskScope !== "QA_THOA_SAMPLE") {
+    return NextResponse.json({ error: "Chỉ Trần Thị Kim Thoa (QA Mẫu/TP) hoặc Admin được ghi nhận lỗi tái chế." }, { status: 403 });
+  }
 
   const body = await req.json();
   const parsed = CreateSchema.safeParse(body);

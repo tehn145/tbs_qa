@@ -72,7 +72,7 @@ export default function ReportsPage() {
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="border-b border-slate-200 pb-4">
-          <div className="text-xs font-bold tracking-wider text-blue-700 uppercase">TBS Group — Trung tâm Giày Mẫu (5A Xuyên Á, Dĩ An)</div>
+          <div className="text-xs font-bold tracking-wider text-[#008744] uppercase">TBS Group — Trung tâm Giày Mẫu (5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM)</div>
           <h2 className="mt-1 text-xl font-extrabold text-slate-900">
             Báo cáo Chất lượng {period === "DAY" ? "Trong ngày" : period === "WEEK" ? "Tuần (7 ngày)" : "Tháng (30 ngày)"}
           </h2>

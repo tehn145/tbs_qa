@@ -37,8 +37,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") {
-    return NextResponse.json({ error: "Tài khoản chỉ được cấp quyền Claim khách hàng." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.role !== "QA") {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được thêm trọng điểm mã giày (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -87,7 +87,9 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Không đủ quyền." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.role !== "QA") {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được cập nhật trọng điểm mã giày." }, { status: 403 });
+  }
 
   const body = (await req.json()) as { id: string; title?: string; description?: string; checkMethod?: string; reason?: string; isActive?: boolean };
   const state = readStore();

@@ -44,6 +44,24 @@ interface NavItem {
   check: (u: SafeUser) => boolean;
 }
 
+const LAB_NAV_LABELS: Record<string, string> = {
+  LAB_MANAGER: "Quản lý Phòng LAB (3.1 & 3.2)",
+  LAB_TAN_CUT: "Cắt liệu (Theo YC Hải & Hằng)",
+  LAB_HAI_MERRELL: "Spec Merrell (Color/Complete)",
+  LAB_HANG_CAT_SAUCONY: "Spec CAT & Saucony",
+  LAB_LONG_PROP65: "KQ 3.2 & Prop 65 (Cd/Pb)",
+  LAB_UYEN_31_SLIP: "KQ 3.1 & Slip Test",
+  LAB_HIEU_SKU: "Tiến hành Test (Chưa KQ)",
+  LAB_HA_COMPOUND_34: "KQ 3.1 / Đế 3.4 / In Ép",
+};
+
+const QA_NAV_LABELS: Record<string, string> = {
+  QA_DIEP_STOCK: "Kiểm Chi tiết (Chặt/In/Ép/Thêu)",
+  QA_HIEN_CFM: "Kiểm Giày CFM (Conform)",
+  QA_OAI_MATERIAL: "Kiểm Vật tư (Da/PU/Mesh)",
+  QA_THOA_SAMPLE: "Kiểm Mẫu / Mũ / Đế / Gò",
+};
+
 const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Giới thiệu & Mục tiêu 2027", icon: Building2, section: "Thông tin & Sự kiện", check: () => true },
 
@@ -51,14 +69,14 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/rft-realtime", label: "RFT Phân xưởng", icon: Activity, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/six-sigma", label: "Phân tích 6 Sigma", icon: Gauge, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
 
-  { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
-  { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || Boolean(u.canCfa) },
-  { href: "/lab", label: "LAB Testing (4 Phòng)", icon: FlaskConical, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "QA_LAB" },
-  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
-  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
-  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
-  { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
-  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
+  { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
+  { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa)) },
+  { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "QA_LAB" },
+  { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
+  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
+  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
+  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
+  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
 
   { href: "/reports", label: "Báo cáo tổng hợp", icon: FileSpreadsheet, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/cfa-analytics", label: "Phân tích kiểm hàng", icon: BarChart3, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
@@ -108,8 +126,9 @@ export function AppShell({
     } else if ((user.role === "LAB_MANAGER" || user.role === "QA_LAB") && !pathname.startsWith("/lab")) {
       router.replace("/lab");
     } else if (user.role === "QA") {
-      const qaForbidden = ["/dashboard", "/rft-realtime", "/six-sigma", "/admin", "/claims", "/lab", "/ai-copilot", "/reports", "/cfa-analytics"];
-      if (qaForbidden.some((p) => pathname.startsWith(p)) || (!user.canCfa && pathname.startsWith("/cfa-audit"))) {
+      const qaForbidden = ["/dashboard", "/rft-realtime", "/six-sigma", "/admin", "/claims", "/lab", "/cap", "/ai-copilot", "/reports", "/cfa-analytics"];
+      const nonThoaForbidden = user.taskScope !== "QA_THOA_SAMPLE" ? ["/recycling", "/critical-points", "/cfa-audit"] : [];
+      if ([...qaForbidden, ...nonThoaForbidden].some((p) => pathname.startsWith(p))) {
         router.replace("/qc-check");
       }
     }
@@ -224,7 +243,7 @@ export function AppShell({
           { href: "/six-sigma", label: "6 Sigma", icon: Gauge },
         ];
 
-  const homeHref = user.role === "CLAIMS_MANAGER" ? "/claims" : user.role === "LAB_MANAGER" || user.role === "QA_LAB" ? "/lab" : user.role === "QA" ? "/qc-check" : "/dashboard";
+  const homeHref = "/overview";
 
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-[#e2e8f0] bg-white text-[#0f172a]">
@@ -253,6 +272,16 @@ export function AppShell({
                 .map((item) => {
                   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = item.icon;
+                  let displayLabel = item.label;
+                  if (item.href === "/lab" && user.taskScope && LAB_NAV_LABELS[user.taskScope]) {
+                    displayLabel = LAB_NAV_LABELS[user.taskScope];
+                  } else if (item.href === "/qc-check" && user.taskScope && QA_NAV_LABELS[user.taskScope]) {
+                    displayLabel = QA_NAV_LABELS[user.taskScope];
+                  } else if (item.href === "/records" && user.role === "QA") {
+                    displayLabel = "Phiếu của tôi";
+                  } else if (item.href === "/records" && user.role === "CLAIMS_MANAGER") {
+                    displayLabel = "Kiểm soát Đầu vào (Oai/Điệp/Hiền)";
+                  }
                   return (
                     <Link
                       key={item.href}
@@ -265,7 +294,7 @@ export function AppShell({
                       }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{displayLabel}</span>
                     </Link>
                   );
                 })}

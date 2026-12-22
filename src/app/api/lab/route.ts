@@ -2,7 +2,19 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessLab, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, nextDocNo, persistStore, readStore } from "@/lib/server/store";
-import { LAB_FACILITY_LABELS, type LabBrand, type LabFacilityCode, type LabTaskCategory, type LabTestRecord, type LabTestType } from "@/types/qms";
+import {
+  LAB_FACILITY_LABELS,
+  LAB_SPEC_TEST_LABELS,
+  type LabBrand,
+  type LabFacilityCode,
+  type LabResultValue,
+  type LabSpecTestType,
+  type LabTaskCategory,
+  type LabTestRecord,
+  type LabTestStage,
+  type LabTestType,
+  type LabWorkflowStage,
+} from "@/types/qms";
 
 function isoWeek(dateStr: string): number {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -21,18 +33,57 @@ const SCOPE_TO_CATEGORY: Record<string, LabTaskCategory> = {
   LAB_HA_COMPOUND_34: "COMPOUND_34",
 };
 
+const RESULT_SCOPES = new Set(["LAB_LONG_PROP65", "LAB_UYEN_31_SLIP", "LAB_HA_COMPOUND_34"]);
+
 const CreateLabSchema = z.object({
   testDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  facility: z.enum(["LAB_31", "LAB_32", "LAB_T2_TECH", "LAB_T34_PROD"]).default("LAB_31"),
+  receivedDate: z.string().optional(),
+  facility: z.enum(["LAB_31", "LAB_32"]).default("LAB_31"),
   testType: z.enum(["BONDING", "PHYSICAL", "SAFETY", "COLOR_FASTNESS", "ABRASION"]).default("PHYSICAL"),
-  taskCategory: z.enum(["STANDARD_TEST", "CUT_MATERIAL", "SPEC_REVIEW", "PROP65_32", "LAB31_SLIP", "TEST_EXECUTION", "COMPOUND_34"]).default("STANDARD_TEST"),
+  taskCategory: z
+    .enum(["STANDARD_TEST", "CUT_MATERIAL", "SPEC_REVIEW", "PROP65_32", "LAB31_SLIP", "TEST_EXECUTION", "COMPOUND_34"])
+    .default("STANDARD_TEST"),
+  specTestType: z.enum(["COLOR", "COMPLETE", "REUSE"]).nullable().optional(),
+  testStage: z.enum(["FIRST_TEST", "RETEST"]).default("FIRST_TEST"),
+  retestRound: z.number().int().min(1).max(20).optional(),
   brand: z.enum(["CAT", "MERRELL", "SAUCONY", "OTHER"]).default("MERRELL"),
+  developmentTeam: z.string().optional(),
+  requestedLevel: z.string().optional(),
   materialName: z.string().default(""),
+  pdName: z.string().optional(),
+  vendor: z.string().optional(),
+  application: z.string().optional(),
+  materialType: z.string().optional(),
+  submissionNo: z.string().optional(),
+  season: z.string().optional(),
+  outsoleCode: z.string().optional(),
+  moldCode: z.string().optional(),
+  soleType: z.string().optional(),
+  lotDate: z.string().optional(),
+  hardnessSpec: z.string().optional(),
+  reinforcement: z.string().optional(),
+  actualValue: z.string().optional(),
+  failureCode: z.string().optional(),
   specDecision: z.enum(["NEED_TEST", "REUSE"]).nullable().optional(),
   parentTestId: z.string().nullable().optional(),
+  // Long Prop 65 (Cd/Pb) & 3.2 columns
+  collectionName: z.string().optional(),
+  groupName: z.string().optional(),
+  rangeName: z.string().optional(),
+  waitingReleaseDate: z.string().optional(),
+  finishedDate: z.string().optional(),
+  resendDate: z.string().optional(),
   cdResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
   pbResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
   slipResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
+  bondingResult: z.string().optional(),
+  flexingResult: z.string().optional(),
+  wpFlexingResult: z.string().optional(),
+  washingResult: z.string().optional(),
+  centrifugeResult: z.string().optional(),
+  uvResult: z.string().optional(),
+  borrowSampleNote: z.string().optional(),
+  // Counts & actors
   skuCount: z.number().int().min(0).optional(),
   cutQty: z.number().int().min(0).optional(),
   testedByName: z.string().optional(),
@@ -42,16 +93,40 @@ const CreateLabSchema = z.object({
   poNumber: z.string().default("N/A"),
   samplesTested: z.number().int().min(1).default(1),
   samplesFailed: z.number().int().min(0).default(0),
-  resultOverride: z.enum(["PASS", "FAIL"]).optional(),
+  resultOverride: z.enum(["PASS", "FAIL", "PENDING"]).optional(),
   conditionSummary: z.string().default(""),
   photoUrl: z.string().nullable().optional(),
+});
+
+const WorkflowPatchSchema = z.object({
+  id: z.string().min(1),
+  action: z.enum(["MARK_CUT", "START_TEST", "FINISH_TEST_PENDING_RESULT", "ENTER_RESULT"]),
+  cutQty: z.number().int().min(1).optional(),
+  note: z.string().optional(),
+  // Fields for ENTER_RESULT (Long / Uyên / Hà / Admin)
+  result: z.enum(["PASS", "FAIL"]).optional(),
+  testStage: z.enum(["FIRST_TEST", "RETEST"]).optional(),
+  retestRound: z.number().int().min(1).max(20).optional(),
+  failureCode: z.string().optional(),
+  actualValue: z.string().optional(),
+  facility: z.enum(["LAB_31", "LAB_32"]).optional(),
+  cdResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
+  pbResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
+  slipResult: z.enum(["PASS", "FAIL", "N/A"]).optional(),
+  finishedDate: z.string().optional(),
+  bondingResult: z.string().optional(),
+  flexingResult: z.string().optional(),
+  attachmentName: z.string().optional(),
 });
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (!canAccessLab(session)) {
-    return NextResponse.json({ error: "Chỉ nhân sự phòng LAB, Trưởng phòng LAB, PGĐ QLCL hoặc Admin mới được truy cập." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Chỉ nhân sự phòng LAB, Trưởng phòng LAB, PGĐ QLCL hoặc Admin mới được truy cập." },
+      { status: 403 }
+    );
   }
 
   const url = new URL(req.url);
@@ -62,53 +137,75 @@ export async function GET(req: Request) {
   const canSeeAllLab =
     session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "LAB_MANAGER";
 
-  let items = [...state.labTests];
-  // Individual LAB staff see strictly their own assigned records (or cross-linked tests credited to Hiệu)
+  const allTests = [...state.labTests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // Pipeline queues (shared strictly with the responsible role!)
+  const waitingCut = allTests.filter((t) => t.workflowStage === "WAITING_CUT");
+  const readyForTest = allTests.filter((t) => t.workflowStage === "READY_FOR_TEST");
+  const testing = allTests.filter((t) => t.workflowStage === "TESTING");
+  const pendingResult = allTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT");
+  const pendingRetests = allTests.filter(
+    (t) =>
+      (t.workflowStage === "FAIL_WAIT_RETEST" || (t.result === "FAIL" && !t.isFinalPass)) &&
+      t.result === "FAIL" &&
+      !t.isFinalPass
+  );
+
+  // Scoped personal history list
+  let items = allTests;
   if (!canSeeAllLab || mineOnly) {
-    items = items.filter((t) => {
+    items = allTests.filter((t) => {
       if (t.createdBy === session.userId) return true;
+      if (session.taskScope === "LAB_TAN_CUT" && t.cutByName === session.fullName) return true;
       if (session.taskScope === "LAB_HIEU_SKU" && t.testedByName === session.fullName) return true;
+      if (RESULT_SCOPES.has(session.taskScope || "") && t.resultByName === session.fullName) return true;
       return false;
     });
   }
   if (facility && facility !== "ALL") items = items.filter((t) => t.facility === facility);
-  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const facilities = (["LAB_31", "LAB_32", "LAB_T2_TECH", "LAB_T34_PROD"] as const).map((fac) => {
+  const facilities = (["LAB_31", "LAB_32"] as const).map((fac) => {
     const recs = state.labTests.filter((t) => t.facility === fac);
     const total = recs.length;
     const pass = recs.filter((t) => t.result === "PASS").length;
     const fail = recs.filter((t) => t.result === "FAIL").length;
+    const pending = recs.filter((t) => t.result === "PENDING").length;
+    const decided = pass + fail;
     return {
       facility: fac,
       label: LAB_FACILITY_LABELS[fac],
       total,
       pass,
       fail,
-      passRate: total > 0 ? Number(((pass / total) * 100).toFixed(1)) : 100,
+      pending,
+      passRate: decided > 0 ? Number(((pass / decided) * 100).toFixed(1)) : 100,
     };
   });
 
-  // Compute pending Retest items (latest record in a chain that is still FAIL)
-  const failedRecords = state.labTests.filter(
-    (t) =>
-      t.result === "FAIL" &&
-      !t.isFinalPass &&
-      ["PROP65_32", "LAB31_SLIP", "COMPOUND_34"].includes(t.taskCategory || "")
-  );
-
-  // Automatic Daily/Total KPI per LAB employee (minimal duplicate typing!)
+  // Auto-calculated Daily/Total KPI per LAB employee (zero duplicate typing!)
   const labUsers = state.users.filter((u) => u.role === "QA_LAB" || u.role === "LAB_MANAGER");
   const todayStr = new Date().toISOString().slice(0, 10);
   const staffKpis = labUsers.map((u) => {
-    const own = state.labTests.filter((t) => t.createdBy === u.id);
-    const crossCredited = state.labTests.filter((t) => t.testedByName === u.fullName && t.createdBy !== u.id);
-    const todayOwn = own.filter((t) => t.testDate === todayStr);
-    const totalCut = own.reduce((s, t) => s + (t.cutQty || 0), 0);
-    const totalSku = own.reduce((s, t) => s + (t.skuCount || 0), 0) + crossCredited.reduce((s, t) => s + (t.skuCount || 1), 0);
-    const reuseCount = own.filter((t) => t.specDecision === "REUSE").length;
-    const needTestCount = own.filter((t) => t.specDecision === "NEED_TEST").length;
-    const retestCount = own.filter((t) => (t.retestRound || 1) > 1).length;
+    const own = state.labTests.filter(
+      (t) =>
+        t.createdBy === u.id ||
+        t.cutByName === u.fullName ||
+        t.testedByName === u.fullName ||
+        t.resultByName === u.fullName
+    );
+    const todayOwn = own.filter(
+      (t) => t.testDate === todayStr || t.cutDate === todayStr || t.testedDate === todayStr || t.finishedDate === todayStr
+    );
+    const totalCut = state.labTests
+      .filter((t) => t.createdBy === u.id || t.cutByName === u.fullName)
+      .reduce((s, t) => s + (t.cutQty || 0), 0);
+    const totalSku = state.labTests
+      .filter((t) => t.createdBy === u.id || t.testedByName === u.fullName)
+      .reduce((s, t) => s + (t.skuCount || 0), 0);
+    const colorCount = own.filter((t) => t.specTestType === "COLOR").length;
+    const completeCount = own.filter((t) => t.specTestType === "COMPLETE").length;
+    const reuseCount = own.filter((t) => t.specTestType === "REUSE" || t.specDecision === "REUSE").length;
+    const retestCount = own.filter((t) => t.testStage === "RETEST" || (t.retestRound || 1) > 1).length;
     return {
       userId: u.id,
       fullName: u.fullName,
@@ -118,10 +215,12 @@ export async function GET(req: Request) {
       todayRecords: todayOwn.length,
       passCount: own.filter((t) => t.result === "PASS").length,
       failCount: own.filter((t) => t.result === "FAIL").length,
+      pendingCount: own.filter((t) => t.result === "PENDING").length,
       totalCut,
       totalSku,
+      colorCount,
+      completeCount,
       reuseCount,
-      needTestCount,
       retestCount,
     };
   });
@@ -130,9 +229,15 @@ export async function GET(req: Request) {
     items,
     facilities,
     staffKpis: canSeeAllLab ? staffKpis : staffKpis.filter((k) => k.userId === session.userId),
+    queues: {
+      waitingCut: canSeeAllLab || session.taskScope === "LAB_TAN_CUT" ? waitingCut : [],
+      readyForTest: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" || session.taskScope === "LAB_TAN_CUT" ? readyForTest : [],
+      testing: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" ? testing : [],
+      pendingResult: canSeeAllLab || RESULT_SCOPES.has(session.taskScope || "") || session.taskScope === "LAB_HIEU_SKU" ? pendingResult : [],
+    },
     pendingRetests: canSeeAllLab
-      ? failedRecords
-      : failedRecords.filter((r) => r.createdBy === session.userId),
+      ? pendingRetests
+      : pendingRetests.filter((r) => r.createdBy === session.userId || r.resultByName === session.fullName),
     canSeeAllLab,
   });
 }
@@ -140,11 +245,14 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR") {
-    return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ toàn quyền xem (Read-only)." }, { status: 403 });
+  if (session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
+    return NextResponse.json(
+      { error: "Tài khoản quản lý/PGĐ ở chế độ xem giám sát (Read-only)." },
+      { status: 403 }
+    );
   }
   if (!canAccessLab(session)) {
-    return NextResponse.json({ error: "Chỉ nhân sự phòng LAB, TP LAB hoặc Admin được gửi báo cáo LAB." }, { status: 403 });
+    return NextResponse.json({ error: "Chỉ nhân sự phòng LAB hoặc Admin được gửi báo cáo LAB." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -154,8 +262,6 @@ export async function POST(req: Request) {
   }
 
   const d = parsed.data;
-
-  // Enforce strict per-person LAB assignment
   const expectedCat = session.taskScope ? SCOPE_TO_CATEGORY[session.taskScope] : undefined;
   if (session.role === "QA_LAB" && expectedCat && d.taskCategory !== expectedCat) {
     return NextResponse.json(
@@ -172,71 +278,142 @@ export async function POST(req: Request) {
 
   const state = readStore();
   const actor = toActorSnapshot(session);
+  const nowIso = new Date().toISOString();
 
-  // Determine result & retest round
-  let result: "PASS" | "FAIL" = d.samplesFailed > 0 ? "FAIL" : "PASS";
-  if (d.resultOverride) result = d.resultOverride;
-  if (d.taskCategory === "PROP65_32" && (d.cdResult === "FAIL" || d.pbResult === "FAIL")) result = "FAIL";
-  if (d.taskCategory === "LAB31_SLIP" && d.slipResult === "FAIL") result = "FAIL";
-  if (d.taskCategory === "CUT_MATERIAL" || d.taskCategory === "TEST_EXECUTION" || d.taskCategory === "SPEC_REVIEW") {
-    result = "PASS";
-  }
+  // Compute specTestType & initial workflowStage / result strictly by business pipeline
+  let specTestType: LabSpecTestType | null = d.specTestType ?? null;
+  let workflowStage: LabWorkflowStage = "COMPLETED";
+  let result: LabResultValue = "PENDING";
+  let testStage: LabTestStage = d.testStage || "FIRST_TEST";
+  let retestRound = d.retestRound || 1;
 
-  let retestRound = 1;
-  if (d.parentTestId) {
-    const parent = state.labTests.find((t) => t.id === d.parentTestId);
-    if (parent) {
-      retestRound = (parent.retestRound || 1) + 1;
-      if (result === "PASS") {
-        // Mark the entire chain as finally passed!
-        parent.isFinalPass = true;
-        state.labTests.forEach((t) => {
-          if (t.parentTestId === parent.id || t.id === parent.parentTestId) {
-            t.isFinalPass = true;
-          }
-        });
-      }
+  if (d.taskCategory === "SPEC_REVIEW") {
+    if (!specTestType) {
+      if (d.specDecision === "REUSE") specTestType = "REUSE";
+      else if (d.materialType === "new color") specTestType = "COLOR";
+      else specTestType = "COMPLETE";
     }
+    if (specTestType === "REUSE") {
+      workflowStage = "COMPLETED";
+      result = "PASS";
+    } else {
+      workflowStage = "WAITING_CUT"; // Handed straight to Tân!
+      result = "PENDING";
+    }
+  } else if (d.taskCategory === "CUT_MATERIAL") {
+    workflowStage = "READY_FOR_TEST"; // Handed straight to Hiệu!
+    result = "PENDING";
+  } else if (d.taskCategory === "TEST_EXECUTION") {
+    workflowStage = "TESTED_PENDING_RESULT"; // Hiệu NEVER enters PASS/FAIL!
+    result = "PENDING";
+  } else {
+    // Result entry roles: Long / Uyên / Hà
+    result = d.resultOverride === "FAIL" || d.samplesFailed > 0 ? "FAIL" : "PASS";
+    if (d.taskCategory === "PROP65_32" && (d.cdResult === "FAIL" || d.pbResult === "FAIL")) result = "FAIL";
+    if (d.taskCategory === "LAB31_SLIP" && d.slipResult === "FAIL") result = "FAIL";
+
+    if (d.parentTestId) {
+      testStage = "RETEST";
+      const parent = state.labTests.find((t) => t.id === d.parentTestId);
+      if (parent) {
+        retestRound = d.retestRound || (parent.retestRound || 1) + 1;
+        if (result === "PASS") {
+          parent.isFinalPass = true;
+          parent.workflowStage = "COMPLETED";
+          state.labTests.forEach((t) => {
+            if (t.parentTestId === parent.id || t.id === parent.parentTestId) {
+              t.isFinalPass = true;
+              t.workflowStage = "COMPLETED";
+            }
+          });
+        }
+      }
+    } else if (testStage === "RETEST" && retestRound < 2) {
+      retestRound = 2;
+    }
+    workflowStage = result === "FAIL" ? "FAIL_WAIT_RETEST" : "COMPLETED";
   }
 
   const autoSummary =
     d.conditionSummary.trim() ||
-    (d.taskCategory === "CUT_MATERIAL"
-      ? `Cắt ${d.cutQty || d.samplesTested} liệu (${d.brand}): ${d.materialName}`
-      : d.taskCategory === "SPEC_REVIEW"
-      ? `Spec ${d.brand} — ${d.materialName}: ${d.specDecision === "REUSE" ? "Dùng lại (đã test)" : "Cần test mới"}`
+    (d.taskCategory === "SPEC_REVIEW"
+      ? `${specTestType ? LAB_SPEC_TEST_LABELS[specTestType] : "Spec"} (${d.brand}) — ${d.materialName}`
+      : d.taskCategory === "CUT_MATERIAL"
+      ? `Cắt ${d.cutQty || d.samplesTested} liệu (${d.brand}): ${d.materialName} → Chờ Hiệu test`
       : d.taskCategory === "TEST_EXECUTION"
-      ? `Đã test ${d.skuCount || 1} SKU (${d.brand}) — ${d.materialName}`
+      ? `Đã tiến hành test ${d.skuCount || 1} SKU (${d.brand}) — Chưa có kết quả (chờ Long/Uyên/Hà)`
       : d.taskCategory === "PROP65_32"
-      ? `Prop 65 (3.2): Cd=${d.cdResult || "PASS"}, Pb=${d.pbResult || "PASS"} (Lần ${retestRound})`
+      ? `Prop 65 (3.2) [${testStage === "RETEST" ? `Retest lần ${retestRound}` : "Test lần đầu"}]: Cd=${d.cdResult || "PASS"}, Pb=${d.pbResult || "PASS"} → ${result}`
       : d.taskCategory === "LAB31_SLIP"
-      ? `3.1 & Slip Test: Slip=${d.slipResult || result} (Lần ${retestRound})`
+      ? `3.1 & Slip Test [${testStage === "RETEST" ? `Retest lần ${retestRound}` : "Test lần đầu"}]: Slip=${d.slipResult || result} → ${result}`
       : d.taskCategory === "COMPOUND_34"
-      ? `Compounds 3.1 / Đế nhập kho 3.4 (Lần ${retestRound})${d.attachmentName ? ` — File: ${d.attachmentName}` : ""}`
+      ? `Compounds 3.1 / Đế 3.4 / In Ép [${testStage === "RETEST" ? `Retest lần ${retestRound}` : "Test lần đầu"}] → ${result}`
       : `${LAB_FACILITY_LABELS[d.facility]} — ${result}`);
 
   const item: LabTestRecord = {
-    id: `lab_${Date.now()}`,
+    id: `lab_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     reportNo: nextDocNo("LAB", d.testDate, state.labTests),
     testDate: d.testDate,
+    receivedDate: d.receivedDate || d.testDate,
     weekNo: isoWeek(d.testDate),
     monthNo: Number(d.testDate.slice(5, 7)),
     yearNo: Number(d.testDate.slice(0, 4)),
     facility: d.facility as LabFacilityCode,
     testType: d.testType as LabTestType,
     taskCategory: d.taskCategory as LabTaskCategory,
+    specTestType,
+    workflowStage,
+    testStage,
     brand: d.brand as LabBrand,
+    developmentTeam: d.developmentTeam?.trim() || undefined,
+    requestedLevel: d.requestedLevel?.trim() || undefined,
     materialName: d.materialName.trim(),
-    specDecision: d.specDecision ?? null,
+    pdName: d.pdName?.trim() || undefined,
+    vendor: d.vendor?.trim() || undefined,
+    application: d.application?.trim() || undefined,
+    materialType:
+      d.materialType?.trim() ||
+      (specTestType === "COLOR" ? "new color" : specTestType === "COMPLETE" ? "new material" : specTestType === "REUSE" ? "existing" : undefined),
+    submissionNo: d.submissionNo?.trim() || undefined,
+    season: d.season?.trim() || undefined,
+    outsoleCode: d.outsoleCode?.trim() || undefined,
+    moldCode: d.moldCode?.trim() || undefined,
+    soleType: d.soleType?.trim() || undefined,
+    lotDate: d.lotDate?.trim() || undefined,
+    hardnessSpec: d.hardnessSpec?.trim() || undefined,
+    reinforcement: d.reinforcement?.trim() || undefined,
+    actualValue: d.actualValue?.trim() || undefined,
+    failureCode: result === "FAIL" ? d.failureCode?.trim() || undefined : undefined,
+    specDecision: specTestType === "REUSE" ? "REUSE" : specTestType ? "NEED_TEST" : d.specDecision ?? null,
     retestRound,
     parentTestId: d.parentTestId ?? null,
     isFinalPass: result === "PASS",
+    collectionName: d.collectionName?.trim() || undefined,
+    groupName: d.groupName?.trim() || undefined,
+    rangeName: d.rangeName?.trim() || undefined,
+    waitingReleaseDate: d.waitingReleaseDate?.trim() || undefined,
+    finishedDate: result !== "PENDING" ? d.finishedDate || d.testDate : undefined,
+    resendDate: d.resendDate?.trim() || undefined,
     cdResult: d.cdResult,
     pbResult: d.pbResult,
     slipResult: d.slipResult,
-    skuCount: d.skuCount ?? 0,
-    cutQty: d.cutQty ?? 0,
-    testedByName: d.testedByName?.trim() || undefined,
+    bondingResult: d.bondingResult?.trim() || undefined,
+    flexingResult: d.flexingResult?.trim() || undefined,
+    wpFlexingResult: d.wpFlexingResult?.trim() || undefined,
+    washingResult: d.washingResult?.trim() || undefined,
+    centrifugeResult: d.centrifugeResult?.trim() || undefined,
+    uvResult: d.uvResult?.trim() || undefined,
+    borrowSampleNote: d.borrowSampleNote?.trim() || undefined,
+    skuCount: d.skuCount ?? (d.taskCategory === "TEST_EXECUTION" ? 1 : 0),
+    cutQty: d.cutQty ?? (d.taskCategory === "CUT_MATERIAL" ? d.samplesTested : 0),
+    cutByName: d.taskCategory === "CUT_MATERIAL" ? actor.fullName : undefined,
+    cutDate: d.taskCategory === "CUT_MATERIAL" ? d.testDate : undefined,
+    testedByName:
+      d.taskCategory === "TEST_EXECUTION"
+        ? actor.fullName
+        : d.testedByName?.trim() || undefined,
+    testedDate: d.taskCategory === "TEST_EXECUTION" ? d.testDate : undefined,
+    resultByName: RESULT_SCOPES.has(session.taskScope || "") || (session.role === "ADMIN" && result !== "PENDING") ? actor.fullName : undefined,
     attachmentName: d.attachmentName ?? null,
     styleCode: d.styleCode.trim().toUpperCase(),
     colorway: d.colorway.trim().toUpperCase(),
@@ -249,7 +426,8 @@ export async function POST(req: Request) {
     photoUrl: d.photoUrl || null,
     createdBy: actor.id,
     createdBySnap: actor,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
 
   state.labTests.unshift(item);
@@ -258,22 +436,175 @@ export async function POST(req: Request) {
       id: `al_${Date.now()}_lab`,
       alertType: "LAB_FAIL",
       severity: "CRITICAL",
-      message: `${LAB_FACILITY_LABELS[d.facility]} FAIL (Lần ${retestRound}): ${item.styleCode} — ${autoSummary} (Cần Retest đến khi Đạt).`,
+      message: `${LAB_FACILITY_LABELS[d.facility]} FAIL (${testStage === "RETEST" ? `Retest lần ${retestRound}` : "Lần đầu"}): ${item.styleCode}${item.failureCode ? ` [${item.failureCode}]` : ""} — ${autoSummary}.`,
       isResolved: false,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
     });
   }
 
   appendAuditLog(state, {
     entityType: "LAB",
     entityId: item.id,
-    action: retestRound > 1 ? "RETEST" : "CREATE",
+    action: testStage === "RETEST" ? "RETEST" : "CREATE",
     actorId: actor.id,
     actorName: actor.fullName,
     actorRole: actor.role,
-    afterData: { reportNo: item.reportNo, taskCategory: item.taskCategory, brand: item.brand, retestRound, result },
-    reason: retestRound > 1 ? `Retest lần ${retestRound} cho ${item.styleCode} (${result})` : `Ghi nhận công việc LAB: ${autoSummary}`,
+    afterData: {
+      reportNo: item.reportNo,
+      taskCategory: item.taskCategory,
+      specTestType,
+      workflowStage,
+      testStage,
+      retestRound,
+      result,
+    },
+    reason: autoSummary,
   });
   persistStore(state);
   return NextResponse.json({ item }, { status: 201 });
+}
+
+export async function PATCH(req: Request) {
+  const session = await getSessionFromCookies();
+  if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
+    return NextResponse.json({ error: "Tài khoản quản lý/PGĐ ở chế độ xem giám sát (Read-only)." }, { status: 403 });
+  }
+  if (!canAccessLab(session)) {
+    return NextResponse.json({ error: "Không có quyền cập nhật quy trình LAB." }, { status: 403 });
+  }
+
+  const body = await req.json();
+  const parsed = WorkflowPatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Dữ liệu cập nhật không hợp lệ." }, { status: 400 });
+  }
+
+  const d = parsed.data;
+  const state = readStore();
+  const record = state.labTests.find((t) => t.id === d.id);
+  if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu LAB." }, { status: 404 });
+
+  const actor = toActorSnapshot(session);
+  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
+  const prevStage = record.workflowStage;
+  const prevResult = record.result;
+
+  if (d.action === "MARK_CUT") {
+    if (session.role !== "ADMIN" && session.taskScope !== "LAB_TAN_CUT") {
+      return NextResponse.json({ error: "Chỉ chị Thái Thị Tân hoặc Admin được xác nhận đã cắt liệu." }, { status: 403 });
+    }
+    record.workflowStage = "READY_FOR_TEST";
+    record.cutByName = actor.fullName;
+    record.cutDate = today;
+    record.cutQty = d.cutQty ?? Math.max(1, record.cutQty || record.samplesTested || 1);
+    record.samplesTested = record.cutQty;
+    record.result = "PENDING";
+    record.conditionSummary = `Đã cắt ${record.cutQty} liệu bởi ${actor.fullName}${d.note ? ` (${d.note})` : ""} — Chờ Hiệu test`;
+  } else if (d.action === "START_TEST") {
+    if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
+      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được cập nhật tiến hành test." }, { status: 403 });
+    }
+    record.workflowStage = "TESTING";
+    record.testedByName = actor.fullName;
+    record.testedDate = today;
+    record.skuCount = Math.max(1, record.skuCount || 1);
+    record.result = "PENDING";
+    record.conditionSummary = `${actor.fullName} đang tiến hành test (chưa có kết quả)${d.note ? ` · ${d.note}` : ""}`;
+  } else if (d.action === "FINISH_TEST_PENDING_RESULT") {
+    if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
+      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được chuyển mẫu sang chờ kết quả." }, { status: 403 });
+    }
+    record.workflowStage = "TESTED_PENDING_RESULT";
+    record.testedByName = actor.fullName;
+    record.testedDate = today;
+    record.skuCount = Math.max(1, record.skuCount || 1);
+    record.result = "PENDING"; // Explicitly NO pass/fail result yet!
+    record.conditionSummary = `Đã test xong bởi ${actor.fullName} — Chờ Long / Uyên / Hà nhập kết quả PASS/FAIL${d.note ? ` · ${d.note}` : ""}`;
+  } else if (d.action === "ENTER_RESULT") {
+    if (session.role !== "ADMIN" && !RESULT_SCOPES.has(session.taskScope || "")) {
+      return NextResponse.json(
+        { error: "Chỉ Long, Uyên, Hà (hoặc Admin) được nhập kết quả PASS/FAIL." },
+        { status: 403 }
+      );
+    }
+    if (!d.result) {
+      return NextResponse.json({ error: "Vui lòng chọn kết quả PASS hoặc FAIL." }, { status: 400 });
+    }
+    let nextResult: "PASS" | "FAIL" = d.result;
+    if (d.cdResult === "FAIL" || d.pbResult === "FAIL" || d.slipResult === "FAIL") {
+      nextResult = "FAIL";
+    }
+    const nextStage: LabTestStage = d.testStage || (record.result === "FAIL" ? "RETEST" : "FIRST_TEST");
+    const nextRound =
+      nextStage === "RETEST"
+        ? Math.max(2, d.retestRound || (record.retestRound || 1) + 1)
+        : d.retestRound || 1;
+
+    record.result = nextResult;
+    record.testStage = nextStage;
+    record.retestRound = nextRound;
+    record.workflowStage = nextResult === "FAIL" ? "FAIL_WAIT_RETEST" : "COMPLETED";
+    record.isFinalPass = nextResult === "PASS";
+    record.resultByName = actor.fullName;
+    record.finishedDate = d.finishedDate || today;
+    if (d.facility) record.facility = d.facility;
+    if (d.actualValue !== undefined) record.actualValue = d.actualValue.trim() || undefined;
+    if (d.cdResult) record.cdResult = d.cdResult;
+    if (d.pbResult) record.pbResult = d.pbResult;
+    if (d.slipResult) record.slipResult = d.slipResult;
+    if (d.bondingResult !== undefined) record.bondingResult = d.bondingResult.trim() || undefined;
+    if (d.flexingResult !== undefined) record.flexingResult = d.flexingResult.trim() || undefined;
+    if (d.attachmentName !== undefined) record.attachmentName = d.attachmentName.trim() || null;
+
+    if (nextResult === "FAIL") {
+      record.failureCode = d.failureCode?.trim() || undefined;
+      record.samplesFailed = Math.max(1, record.samplesFailed || 1);
+    } else {
+      record.failureCode = undefined;
+      record.samplesFailed = 0;
+    }
+
+    const stageLabel = nextStage === "RETEST" ? `Retest lần ${nextRound}` : "Test lần đầu";
+    record.conditionSummary = `${stageLabel}: ${nextResult}${record.failureCode ? ` [${record.failureCode}]` : ""}${
+      record.actualValue ? ` · Đo: ${record.actualValue}` : ""
+    }${d.note ? ` · ${d.note}` : ""} (Nhập KQ: ${actor.fullName})`;
+
+    if (nextResult === "FAIL") {
+      state.smartAlerts.unshift({
+        id: `al_${Date.now()}_lab_fail`,
+        alertType: "LAB_FAIL",
+        severity: "CRITICAL",
+        message: `${LAB_FACILITY_LABELS[record.facility]} FAIL (${stageLabel}): ${record.styleCode}${
+          record.failureCode ? ` [${record.failureCode}]` : ""
+        } — cần Retest đến khi Đạt.`,
+        isResolved: false,
+        createdAt: nowIso,
+      });
+    }
+  }
+
+  record.updatedAt = nowIso;
+  appendAuditLog(state, {
+    entityType: "LAB",
+    entityId: record.id,
+    action: d.action === "ENTER_RESULT" && record.testStage === "RETEST" ? "RETEST" : "UPDATE",
+    actorId: actor.id,
+    actorName: actor.fullName,
+    actorRole: actor.role,
+    beforeData: { workflowStage: prevStage, result: prevResult },
+    afterData: {
+      action: d.action,
+      workflowStage: record.workflowStage,
+      result: record.result,
+      testStage: record.testStage,
+      retestRound: record.retestRound,
+      failureCode: record.failureCode,
+    },
+    reason: `Cập nhật LAB ${record.reportNo}: ${d.action} → ${record.workflowStage}`,
+  });
+
+  persistStore(state);
+  return NextResponse.json({ item: record });
 }

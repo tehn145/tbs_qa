@@ -38,7 +38,7 @@ export type ClaimStatus = "OPEN" | "INVESTIGATING" | "CAPA_PENDING" | "CLOSED";
 export type CapStatus = "OPEN" | "IN_PROGRESS" | "VERIFIED" | "CLOSED";
 export type RecycleCause = "SUBJECTIVE" | "OBJECTIVE";
 export type RecycleSource = "CUSTOMER_AUDIT" | "INSPECTION_ROOM" | "INPUT_QA";
-export type LabFacilityCode = "LAB_31" | "LAB_32" | "LAB_T2_TECH" | "LAB_T34_PROD";
+export type LabFacilityCode = "LAB_31" | "LAB_32";
 export type LabTestType = "BONDING" | "PHYSICAL" | "SAFETY" | "COLOR_FASTNESS" | "ABRASION";
 export type AlertType = "RFT_DROP" | "REPEAT_DEFECT_3X" | "CFA_FAIL" | "SUSPICIOUS_EDIT" | "LAB_FAIL" | "KPI_BREACH" | "REMINDER";
 export type AlertSeverity = "WARNING" | "CRITICAL";
@@ -186,6 +186,17 @@ export interface StyleCriticalPoint {
   editHistory: EditHistoryEntry[];
 }
 
+export type LabSpecTestType = "COLOR" | "COMPLETE" | "REUSE";
+export type LabWorkflowStage =
+  | "WAITING_CUT"
+  | "READY_FOR_TEST"
+  | "TESTING"
+  | "TESTED_PENDING_RESULT"
+  | "COMPLETED"
+  | "FAIL_WAIT_RETEST";
+export type LabTestStage = "FIRST_TEST" | "RETEST";
+export type LabResultValue = "PASS" | "FAIL" | "PENDING";
+
 export interface QcInspection {
   id: string;
   docNo: string;
@@ -196,12 +207,15 @@ export interface QcInspection {
   lineId: string;
   stageId: string;
   soNumber: string;
-  styleCode: string;
+  styleCode: string; // Mã Stock (mã giày)
+  patternName?: string; // Tên mã giày (Pattern Name)
+  zoneName?: string; // Khu: Đầu vào / Chặt / In / Ép / Thêu / Giày CFM (Conform) / Mũ / Đế / Gò / Thành phẩm
+  processStageText?: string; // Công đoạn do user tự nhập (VD: In nhà máy, Ép gia công, Ép Nosew...)
   sampleRound: SampleRound;
-  workHourSlot: string;
+  workHourSlot: string; // Sáng | Chiều | Tăng ca
   unit?: InspectionUnit;
   processMode?: string; // e.g., "Gia công", "Nhà máy", "Nosew"
-  subTask?: string;     // e.g., "Chặt", "In", "Ép", "Thêu", "CFM", "Da", "PU", "Mesh"
+  subTask?: string;     // e.g., "Chặt", "In", "Ép", "Thêu", "Giày CFM (Conform)", "Da", "PU", "Mesh"
   materialType?: string; // Da / PU / Mesh / Stock / CFM
   materialGrade?: string; // Da đẹp / Da xấu / OK / Không OK
   usablePct?: number | null; // % da xài được (Oai)
@@ -274,6 +288,22 @@ export interface QualityClaim {
   id: string;
   claimNo: string;
   claimYear: number;
+  tbsNo?: string;
+  shipToCountry?: string;
+  sapNo?: string;
+  itemNo?: string;
+  sku?: string;
+  upperColor?: string;
+  lotQty?: number;
+  claimQty?: number;
+  bGradeQty?: number;
+  cGradeQty?: number;
+  sewingLine?: string;
+  lastingLine?: string;
+  inspectionDate?: string;
+  shipDate?: string;
+  claimDate?: string;
+  isDismissed?: boolean;
   poNumber: string;
   styleCode: string;
   customerName: string;
@@ -349,32 +379,72 @@ export interface LabTestRecord {
   facility: LabFacilityCode;
   testType: LabTestType;
   taskCategory?: LabTaskCategory;
+  specTestType?: LabSpecTestType | null; // COLOR (liệu nhắc lại khác màu) | COMPLETE (liệu mới) | REUSE (dùng lại)
+  workflowStage?: LabWorkflowStage;
+  testStage?: LabTestStage; // FIRST_TEST | RETEST
   brand?: LabBrand;
+  developmentTeam?: string; // e.g. 62093 TBS CAT PD Team
+  requestedLevel?: string;  // e.g. 4 - Adult Casual
   materialName?: string;
+  pdName?: string;
+  vendor?: string;
+  application?: string;
+  materialType?: string; // new material | new color | new color/share | existing | existing/share
+  submissionNo?: string;
+  season?: string;
+  outsoleCode?: string;
+  moldCode?: string;
+  soleType?: string; // IP | RB | Compound | Print
+  lotDate?: string;
+  hardnessSpec?: string;
+  reinforcement?: string;
+  actualValue?: string;
+  failureCode?: string;
   specDecision?: "NEED_TEST" | "REUSE" | null;
   retestRound?: number;
   parentTestId?: string | null;
   isFinalPass?: boolean;
+  // Long — Prop 65 (Cd/Pb) & 3.2 full testing columns
+  collectionName?: string;
+  groupName?: string;
+  rangeName?: string;
+  receivedDate?: string;
+  waitingReleaseDate?: string;
+  finishedDate?: string;
+  resendDate?: string;
   cdResult?: "PASS" | "FAIL" | "N/A";
   pbResult?: "PASS" | "FAIL" | "N/A";
   slipResult?: "PASS" | "FAIL" | "N/A";
+  bondingResult?: string;
+  flexingResult?: string;
+  wpFlexingResult?: string;
+  washingResult?: string;
+  centrifugeResult?: string;
+  uvResult?: string;
+  borrowSampleNote?: string;
+  // Pipeline actor tracking
   skuCount?: number;
   cutQty?: number;
+  cutByName?: string;
+  cutDate?: string;
   testedByName?: string;
+  testedDate?: string;
+  resultByName?: string;
   attachmentName?: string | null;
   attachmentUrl?: string | null;
-  styleCode: string;
+  styleCode: string; // Stock / SKU / LAB ID
   colorway: string;
   poNumber: string;
   samplesTested: number;
   samplesFailed: number;
-  result: CfaResult;
+  result: LabResultValue;
   conditionSummary: string;
   testerName: string;
   photoUrl?: string | null;
   createdBy: string;
   createdBySnap: ActorSnapshot;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SmartAlert {
@@ -478,21 +548,63 @@ export interface Ai4m1eAnalysis {
   riskAlerts: string[];
 }
 
-// Official work hour slots from "CÁC LỖI VÀ MÃ LỖI MỚI NHẤT.xlsx"
-export const WORK_HOUR_SLOTS = [
-  "06:30-07:30",
-  "08:30-09:30",
-  "10:30-11:30",
-  "12:30-13:30",
-  "14:30-15:30",
-  "16:30-17:30 (Tăng ca)",
+// Simplified 3 official work shift slots requested for TBS Sample Center
+export const WORK_HOUR_SLOTS = ["Sáng", "Chiều", "Tăng ca"] as const;
+
+export const QA_ZONES = [
+  "Đầu vào",
+  "Chặt",
+  "In",
+  "Ép",
+  "Thêu",
+  "Giày CFM (Conform)",
+  "Mũ",
+  "Đế",
+  "Gò",
+  "Thành phẩm",
 ] as const;
+
+export const QA_PROCESS_SUGGESTIONS = [
+  "In nhà máy",
+  "In gia công",
+  "Ép nhà máy",
+  "Ép gia công",
+  "Ép Nosew",
+  "Chặt",
+  "Lạng",
+  "Cán dán",
+  "Thêu",
+  "Kiểm giày CFM (Conform)",
+  "Kiểm vật tư Da / PU / Mesh",
+  "May mũ",
+  "Đế Bonding",
+  "Gò",
+  "Thành phẩm",
+] as const;
+
+export const LAB_SPEC_TEST_LABELS: Record<LabSpecTestType, string> = {
+  COLOR: "Test Color (Liệu nhắc lại khác màu)",
+  COMPLETE: "Test Complete (Liệu mới hoàn toàn)",
+  REUSE: "Dùng lại (Đã có ID / Share)",
+};
+
+export const LAB_WORKFLOW_LABELS: Record<LabWorkflowStage, string> = {
+  WAITING_CUT: "Chờ Tân cắt liệu",
+  READY_FOR_TEST: "Đã cắt — Chờ Hiệu test",
+  TESTING: "Hiệu đang tiến hành test",
+  TESTED_PENDING_RESULT: "Đã test xong — Chờ nhập KQ",
+  COMPLETED: "Hoàn thành",
+  FAIL_WAIT_RETEST: "FAIL — Chờ Retest",
+};
+
+export const LAB_TEST_STAGE_LABELS: Record<LabTestStage, string> = {
+  FIRST_TEST: "Test lần đầu",
+  RETEST: "Retest",
+};
 
 export const LAB_FACILITY_LABELS: Record<LabFacilityCode, string> = {
   LAB_31: "Lab Mẫu 3.1 Testing",
   LAB_32: "Lab Mẫu 3.2 Testing",
-  LAB_T2_TECH: "Lab T2 Công nghệ",
-  LAB_T34_PROD: "Lab T3–T4 Sản xuất",
 };
 
 export const LAB_TEST_TYPE_LABELS: Record<LabTestType, string> = {
@@ -523,19 +635,19 @@ export const UNIT_LABELS: Record<InspectionUnit, string> = {
 export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
   ADMIN_ALL: "Quản trị toàn hệ thống + Audit Log đầy đủ",
   DIRECTOR_VIEW: "Toàn quyền xem điều hành (Read-only)",
-  LAB_MANAGER: "Quản lý & xem toàn bộ 4 phòng LAB",
-  CLAIMS_AND_INPUT_REVIEW: "Claims khách hàng + Xem & nhắc nhở QA Đầu vào (Oai/Điệp/Hiền)",
-  QA_DIEP_STOCK: "QA Đầu vào Stock: Chặt / In / Ép / Thêu (Gia công, NM, Nosew)",
-  QA_HIEN_CFM: "QA Đầu vào: Kiểm tra giày CFM",
-  QA_OAI_MATERIAL: "QA Đầu vào: Vật tư Da / PU / Mesh (So màu, cấp độ, % dùng được)",
-  QA_THOA_SAMPLE: "QA Mẫu: May / Gò / Đế / Thành phẩm + CFA AQL",
-  LAB_TAN_CUT: "LAB Cắt vật tư (CAT · Merrell · Saucony)",
-  LAB_HAI_MERRELL: "LAB Spec Merrell (Cần test / Dùng lại)",
-  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony (Cần test / Dùng lại)",
-  LAB_LONG_PROP65: "LAB Prop 65 (Cd / Pb — 3.2, có Retest)",
-  LAB_UYEN_31_SLIP: "LAB 3.1 & Slip Test (Test trượt, có Retest)",
-  LAB_HIEU_SKU: "LAB Thực hiện Test (Cập nhật SKU & Material)",
-  LAB_HA_COMPOUND_34: "LAB Compounds 3.1 & Đế nhập kho 3.4 (có Retest)",
+  LAB_MANAGER: "Quản lý & xem toàn bộ Phòng LAB (3.1 & 3.2)",
+  CLAIMS_AND_INPUT_REVIEW: "Claims khách hàng & Quản lý/Nhắc nhở QA (Oai · Điệp · Hiền)",
+  QA_DIEP_STOCK: "QA Chi tiết (Điệp): Chặt · In · Ép · Thêu theo mã giày",
+  QA_HIEN_CFM: "QA Giày CFM — Conform (Hiền): Mã lỗi E01–E09",
+  QA_OAI_MATERIAL: "QA Vật tư đầu vào (Oai): Da / PU / Mesh (So màu · Cấp độ · % xài được)",
+  QA_THOA_SAMPLE: "QA Mẫu (Thoa): Mũ / May / Đế / Gò / Thành phẩm + CFA AQL & Tái chế",
+  LAB_TAN_CUT: "LAB Cắt liệu theo YC Hải & Hằng → Chuyển Hiệu test",
+  LAB_HAI_MERRELL: "LAB Spec Merrell: Test Color / Test Complete / Dùng lại",
+  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony: Test Color / Test Complete / Dùng lại",
+  LAB_LONG_PROP65: "LAB Nhập kết quả 3.2 & Prop 65 (Cd / Pb · Retest)",
+  LAB_UYEN_31_SLIP: "LAB Nhập kết quả 3.1 & Slip Test (Retest)",
+  LAB_HIEU_SKU: "LAB Thực hiện Test (Cập nhật tiến độ, chưa nhập KQ)",
+  LAB_HA_COMPOUND_34: "LAB Nhập kết quả Compounds 3.1 · Đế kho 3.4 · In Ép (Retest)",
 };
 
 export const LAB_BRAND_LABELS: Record<LabBrand, string> = {

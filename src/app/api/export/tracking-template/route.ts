@@ -2,100 +2,257 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import {
+  LAB_FAILURE_CODES,
+  LAB_SPEC_TEST_LABELS,
+  LAB_WORKFLOW_LABELS,
+  UNIT_LABELS,
+} from "@/types/qms";
 
 interface TemplateDef {
   title: string;
   filename: string;
+  reportFilename: string;
   subtitle: string;
   headers: string[];
-  sampleRow: string[];
+  sampleRows: string[][];
+  validations?: Record<number, string>; // 1-based column index -> "A,B,C"
+  defectCategoryFilter?: string[]; // defect category IDs for Sheet 2 reference
+  includeLabFailures?: boolean;
+  guideNotes: string[];
 }
+
+const QA_ZONES_VAL = `"Đầu vào,Chặt,In,Ép,Thêu,Giày CFM (Conform),Mũ,Đế,Gò,Thành phẩm"`;
+const SHIFT_VAL = `"Sáng,Chiều,Tăng ca"`;
+const UNIT_VAL = `"Đôi,Chiếc,Chi tiết,Tấm,Mét / Yard"`;
+const BRAND_VAL = `"CAT,MERRELL,SAUCONY,OTHER"`;
+const SPEC_VAL = `"Test Color,Test Complete,Dùng lại"`;
+const RES_VAL = `"PASS,FAIL,PENDING"`;
+const STAGE_VAL = `"Test lần đầu,Retest"`;
 
 const TEMPLATES: Record<string, TemplateDef> = {
   "qa-diep": {
-    title: "MẪU TRACKING QA ĐẦU VÀO (STOCK) — VŨ THỊ ĐIỆP",
-    filename: "Mau_Tracking_QA_Diep_Stock.xlsx",
-    subtitle: "Chặt · In (Gia công/NM) · Ép (Gia công/NM/Nosew) · Thêu | Chụp ảnh cả Đạt & Không đạt",
-    headers: ["Ngày kiểm", "Mã giày (Stock)", "SO / P/O", "Hạng mục (Chặt/In/Ép/Thêu)", "Nguồn (Nhà máy/Gia công/Nosew)", "ĐVT (Đôi/Chiếc/Chi tiết)", "SL Kiểm", "SL Đạt", "SL Lỗi", "Mã lỗi (C/I)", "Lỗi khác (tự nhập)", "Link/Tên ảnh Đạt & Lỗi", "Ghi chú"],
-    sampleRow: ["2026-12-21", "KIPRUN-KID", "SO26-1099", "Ép", "Nosew", "Chi tiết", "50", "48", "2", "I14", "", "img_001.jpg, img_002.jpg", "Kiểm đầu ca"],
+    title: "QA CHI TIẾT MÃ GIÀY — VŨ THỊ ĐIỆP (CHẶT · IN · ÉP · THÊU)",
+    filename: "Mau_Tracking_QA_Diep_ChiTiet.xlsx",
+    reportFilename: "BaoCao_ThucTe_QA_Diep_ChiTiet.xlsx",
+    subtitle: "Kiểm chi tiết từng mã giày · Công đoạn tự nhập (In NM/Gia công, Ép NM/Gia công/Nosew...) · Chụp Đạt & Lỗi",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn (tự nhập)", "Mã Stock (Mã giày)", "Pattern Name", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (C/I/Khác)", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "Chặt", "Chặt lạng cán dán", "KIPRUN-KID", "KIPRUN KID GRIP", "Sáng", "Chi tiết", "50", "48", "2", "96.0%", "C04 (2)", "Kiểm đầu ca"],
+      ["2026-12-22", "Ép", "Ép Nosew", "TS-190-MS", "TS 190 RUNNING", "Chiều", "Chi tiết", "40", "39", "1", "97.5%", "I14 (1)", "Bung mép nhẹ"],
+    ],
+    validations: { 2: QA_ZONES_VAL, 6: SHIFT_VAL, 7: UNIT_VAL },
+    defectCategoryFilter: ["cat-cut", "cat-print"],
+    guideNotes: [
+      "Khu: Chọn từ dropdown (Chặt / In / Ép / Thêu...).",
+      "Công đoạn: Tự nhập tự do (VD: In nhà máy, In gia công, Ép nhà máy, Ép gia công, Ép Nosew...).",
+      "Khung giờ: Chỉ 3 khung (Sáng / Chiều / Tăng ca).",
+      "Nếu có lỗi ngoài danh mục C01–C20, I01–I21 → ghi trực tiếp vào cột Mã lỗi.",
+    ],
   },
   "qa-hien": {
-    title: "MẪU TRACKING QA GIÀY CFM — HÀ THỊ HIỀN",
-    filename: "Mau_Tracking_QA_Hien_CFM.xlsx",
-    subtitle: "Mã lỗi CFM chuẩn E01–E09 (từ MÃ LỖI KIỂM GIÀY CFM CỦA HIỀN.xlsx) | ĐVT: Chiếc / Đôi | Chụp tất cả",
-    headers: ["Ngày kiểm", "Mã giày CFM", "SO / P/O", "ĐVT (Chiếc/Đôi)", "SL Kiểm", "SL Đạt", "SL Lỗi", "Mã lỗi (E01–E09)", "Lỗi khác", "Link/Tên ảnh Đạt & Lỗi", "Kết luận (OK/NG)", "Ghi chú"],
-    sampleRow: ["2026-12-21", "MOAB-3-CFM", "PO-470062", "Đôi", "20", "19", "1", "E02", "", "cfm_01.jpg", "NG", "Thiếu mộc gót trái"],
+    title: "QA GIÀY CFM (CONFORM) — HÀ THỊ HIỀN",
+    filename: "Mau_Tracking_QA_Hien_CFM_Conform.xlsx",
+    reportFilename: "BaoCao_ThucTe_QA_Hien_CFM_Conform.xlsx",
+    subtitle: "Kiểm tra giày CFM (Conform) · Mã lỗi chuẩn E01–E09 · ĐVT: Đôi / Chiếc",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn (tự nhập)", "Mã Stock (CFM)", "Pattern Name", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (E01–E09)", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "Giày CFM (Conform)", "Kiểm giày CFM (Conform)", "MOAB-3-CFM", "MOAB 3 MID WP", "Sáng", "Đôi", "20", "19", "1", "95.0%", "E02 (1)", "Thiếu mộc gót trái"],
+      ["2026-12-22", "Giày CFM (Conform)", "Kiểm giày CFM (Conform)", "AGILITY-100", "AGILITY TRAIL", "Chiều", "Chiếc", "15", "15", "0", "100.0%", "", "Đạt toàn bộ"],
+    ],
+    validations: { 2: QA_ZONES_VAL, 6: SHIFT_VAL, 7: `"Đôi,Chiếc"` },
+    defectCategoryFilter: ["cat-cfm"],
+    guideNotes: [
+      "Giày CFM = Giày Conform (mẫu đối chiếu chuẩn).",
+      "Chỉ sử dụng 9 mã lỗi chuẩn E01–E09 ở Sheet 2 (hoặc ghi lỗi khác nếu phát sinh).",
+      "Chụp đầy đủ ảnh Đạt & Không đạt để lưu bằng chứng.",
+    ],
   },
   "qa-oai": {
-    title: "MẪU TRACKING QA VẬT TƯ ĐẦU VÀO — TRẦN THANH OAI",
+    title: "QA VẬT TƯ ĐẦU VÀO (DA / PU / MESH) — TRẦN THANH OAI",
     filename: "Mau_Tracking_QA_Oai_VatTu.xlsx",
-    subtitle: "Kiểm vật tư Da / PU / Mesh — So màu, đánh giá cấp độ, % da xài được",
-    headers: ["Ngày kiểm", "Loại VT (Da/PU/Mesh)", "Mã giày / Tên VT", "Nhà cung cấp", "ĐVT (Tấm/Mét/Yard)", "SL Kiểm", "SL Đạt", "SL Lỗi", "So màu (OK/Lệch)", "Cấp độ (Da đẹp/Da xấu/OK/Không OK)", "% Da xài được", "Mã lỗi (V01–V20)", "Ảnh minh chứng", "Ghi chú"],
-    sampleRow: ["2026-12-21", "Da", "1.4-1.6MM SUEDE", "PONY", "Tấm", "30", "27", "3", "OK", "Da đẹp / OK", "92%", "V05", "vt_01.jpg", "Rỗ nhẹ góc mép"],
+    reportFilename: "BaoCao_ThucTe_QA_Oai_VatTu.xlsx",
+    subtitle: "So màu · Đánh giá cấp độ · % Da xài được · Mã lỗi V01–V20",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock / VT", "Pattern / Tên VT", "Khung giờ", "Loại VT", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "So màu", "Cấp độ", "% Xài được", "Mã lỗi (V01–V20)"],
+    sampleRows: [
+      ["2026-12-22", "Đầu vào", "Kiểm vật tư Da", "1.4-1.6MM SUEDE", "SUEDE BLACK PONY", "Sáng", "Da", "Tấm", "30", "27", "3", "OK", "Da đẹp / OK", "92%", "V05 (3)"],
+      ["2026-12-22", "Đầu vào", "Kiểm vật tư PU", "KW-MS100", "MICROFIBER PU", "Chiều", "PU", "Mét / Yard", "100", "98", "2", "Lệch màu", "Da xấu / Lưu ý", "88%", "V12 (2)"],
+    ],
+    validations: { 2: QA_ZONES_VAL, 6: SHIFT_VAL, 7: `"Da,PU,Mesh"`, 8: UNIT_VAL, 12: `"OK,Lệch màu"`, 13: `"Da đẹp / OK,Da xấu / Lưu ý,Không OK"` },
+    defectCategoryFilter: ["cat-input"],
+    guideNotes: [
+      "Bắt buộc ghi So màu (OK / Lệch màu) và % Da xài được.",
+      "Tham chiếu đầy đủ 20 mã lỗi V01–V20 tại Sheet 2.",
+    ],
   },
   "qa-thoa": {
-    title: "MẪU TRACKING QA MẪU / THÀNH PHẨM / ĐẾ & CFA — TRẦN THỊ KIM THOA",
-    filename: "Mau_Tracking_QA_Thoa_Mau_CFA.xlsx",
-    subtitle: "May (3 tổ) · Gò (1 tổ) · Đế (Bonding) · Thành phẩm & CFA AQL | ĐVT: Chiếc / Đôi / Chi tiết",
-    headers: ["Ngày kiểm", "Đối tượng (Mẫu/TP/Đế/CFA)", "Tổ (May 1-3/Gò 1/Đế)", "Mã giày / P/O", "ĐVT (Chiếc/Đôi/CT)", "SL Kiểm", "SL Đạt", "SL Lỗi", "Mã lỗi (M/G/D)", "Kết luận (PASS/FAIL)", "Ảnh minh chứng", "Ghi chú"],
-    sampleRow: ["2026-12-21", "Giày thành phẩm", "Tổ Gò 1", "AGILITY-100", "Đôi", "40", "38", "2", "G15", "PASS", "go_01.jpg", "Kiểm cuối chuyền"],
-  },
-  "lab-tan": {
-    title: "MẪU TRACKING LAB CẮT VẬT TƯ — THÁI THỊ TÂN",
-    filename: "Mau_Tracking_LAB_Tan_CatLieu.xlsx",
-    subtitle: "Cắt vật tư 3 hãng CAT · Merrell · Saucony (Chuẩn CAT/MERREL/SAUCONY TRACKING TÂN.xlsx)",
-    headers: ["Ngày cắt", "Hãng (CAT/Merrell/Saucony)", "PD", "Material Name", "Colors", "Vendor", "Application", "Material Type (new material/new color/existing)", "SL cắt hôm nay", "Ghi chú"],
-    sampleRow: ["2026-12-21", "CAT", "HÂN", "1.4-1.6MM SUEDE", "BLACK", "HUNG FU", "LEATHER UPPER", "new material", "5", "OK"],
+    title: "QA MẪU · MŨ · ĐẾ · GÒ · THÀNH PHẨM — TRẦN THỊ KIM THOA",
+    filename: "Mau_Tracking_QA_Thoa_Mau_TP.xlsx",
+    reportFilename: "BaoCao_ThucTe_QA_Thoa_Mau_TP.xlsx",
+    subtitle: "Kiểm Mũ (May) / Đế (Bonding) / Gò / Thành phẩm · Kiêm CFA AQL & Tái chế",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn (tự nhập)", "Mã Stock (Mã giày)", "Pattern Name", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (M/D/G)", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "Mũ", "May mũ Tổ May 1", "TBS-RUN-2601", "TBS RUN 2601", "Sáng", "Đôi", "40", "38", "2", "95.0%", "M02 (2)", "Bỏ mũi sụp mí"],
+      ["2026-12-22", "Gò", "Thành phẩm Tổ Gò 1", "AGILITY-100", "AGILITY TRAIL", "Chiều", "Đôi", "50", "49", "1", "98.0%", "G15 (1)", "Hở keo mũi nhẹ"],
+    ],
+    validations: { 2: QA_ZONES_VAL, 6: SHIFT_VAL, 7: UNIT_VAL },
+    defectCategoryFilter: ["cat-stitch", "cat-sole", "cat-last"],
+    guideNotes: [
+      "Bao gồm toàn bộ mã lỗi May (M01–M29), Đế (D01–D16), Gò (G01–G26) tại Sheet 2.",
+      "Kiểm hàng xuất khẩu (AQL) thực hiện tại mục CFA Kiểm hàng trên web.",
+    ],
   },
   "lab-spec": {
-    title: "MẪU TRACKING SPEC 3.1 / 3.2 — HẢI (MERRELL) & HẰNG (CAT/SAUCONY)",
-    filename: "Mau_Tracking_LAB_Spec_Hang_Hai.xlsx",
-    subtitle: "Chuẩn TRACKING HẰNG HẢI LÀM TEST 3.1 3.2.xlsx — Phân loại Cần Test mới vs Dùng lại (REUSE)",
-    headers: ["Ngày nhận", "Brand/Licensor", "Development Team", "Material", "Color", "Supplier", "App", "Material Type", "Submission No.", "Quyết định (NEED_TEST/REUSE)", "Season", "Requested Level", "Comment"],
-    sampleRow: ["2026-12-21", "MERRELL", "TBS Merrell PD", "BC-ML0878", "BIRCH 13-0905TPG", "BOCAN", "TEXTILE UPPER", "new color", "11008434", "REUSE", "SS28", "4 - Adult Casual", "Dùng lại ID 11008434"],
+    title: "LAB BƯỚC 1: SPEC KINH DOANH — HẢI (MERRELL) & HẰNG (CAT/SAUCONY)",
+    filename: "Mau_Tracking_LAB_Spec_Hai_Hang.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_Spec_Hai_Hang.xlsx",
+    subtitle: "Test Color (liệu nhắc lại khác màu) · Test Complete (liệu mới) · Dùng lại → Tự chuyển sang Tân cắt liệu",
+    headers: ["Ngày nhận", "Hãng", "Loại yêu cầu", "Development Team", "Material Name", "Color", "Vendor", "Application", "Material Type", "Submission No.", "Requested Level", "Season", "Trạng thái luồng", "Comment"],
+    sampleRows: [
+      ["2026-12-22", "MERRELL", "Test Color", "TBS Merrell PD", "1.2-1.4MM CORBETT WP", "EARTHEN 029-31-10", "PONY", "Leather Upper", "new color", "21004551", "4 - Adult Casual", "SS28", "Chờ Tân cắt liệu", "Additional color"],
+      ["2026-12-22", "CAT", "Test Complete", "62093 TBS CAT PD", "22MM HY-4884 GORE", "TUFFET 16-1106TPG", "LỰC THIÊN", "Gore", "new material", "14012880", "4 - Adult Casual", "SS28", "Chờ Tân cắt liệu", "Test full 3.1"],
+    ],
+    validations: { 2: BRAND_VAL, 3: SPEC_VAL, 9: `"new material,new color,new color/share,existing,existing/share"` },
+    includeLabFailures: true,
+    guideNotes: [
+      "Test Color: Liệu nhắc lại nhưng màu mới (chưa test màu đó) → tự động chuyển sang Tân cắt.",
+      "Test Complete: Liệu mới hoàn toàn (test full 3.1 lần đầu) → tự động chuyển sang Tân cắt.",
+      "Dùng lại (REUSE): Đã có ID trên hệ thống / share → đóng gọn, không cần cắt.",
+    ],
   },
-  "lab-long": {
-    title: "MẪU TRACKING PROP 65 & 3.2 — PHẠM HOÀNG PHI LONG",
-    filename: "Mau_Tracking_LAB_Long_Prop65_32.xlsx",
-    subtitle: "Kiểm tra Cd / Pb & kết quả 3.2 — Có theo dõi Retest đến khi PASS",
-    headers: ["Ngày nhận", "Pattern", "Stock / SKU", "SUB#", "Hãng", "Cd (PASS/FAIL)", "Pb (PASS/FAIL)", "Bonding / Flexing", "Kết quả 3.2 (PASS/FAIL)", "Lần Retest", "Người test (Hiệu...)", "Ngày hoàn thành", "Ghi chú"],
-    sampleRow: ["2026-12-21", "MAIPO 3 MJ", "J00003308", "656167", "MERRELL", "PASS", "PASS", "PASS", "PASS", "1", "Bùi Văn Hiệu", "2026-12-21", "Đạt lần 1"],
-  },
-  "lab-uyen": {
-    title: "MẪU TRACKING 3.1 & SLIP TEST — LÝ NGUYỄN PHƯƠNG UYÊN",
-    filename: "Mau_Tracking_LAB_Uyen_31_Slip.xlsx",
-    subtitle: "Chuẩn TỔNG HỢP 3.1 / RE.TEST / SLIP TEST (STD: ≥0.3 ≤1.25) — Có theo dõi Retest đến khi PASS",
-    headers: ["Ngày", "LAB ID", "Material / Pattern", "Outsole Code", "Vendor", "Color", "Kết quả 3.1 (PASS/FAIL)", "Slip Test (PASS/FAIL)", "Mã lỗi (WTM...)", "Số thực tế", "Lần Retest", "Người test (Hiệu...)", "Ghi chú"],
-    sampleRow: ["2026-12-21", "11005251", "BARE STEPS A83", "MR-1854", "FORGOOD", "BLACK", "PASS", "PASS", "", "0.98/0.5/0.74/0.34", "1", "Bùi Văn Hiệu", "Đạt STD"],
+  "lab-tan": {
+    title: "LAB BƯỚC 2: CẮT VẬT TƯ — THÁI THỊ TÂN",
+    filename: "Mau_Tracking_LAB_Tan_CatLieu.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_Tan_CatLieu.xlsx",
+    subtitle: "Cắt liệu theo yêu cầu từ Hải & Hằng → Chuyển sang Hiệu tiến hành test",
+    headers: ["Ngày cắt", "Hãng", "Loại YC", "Material Name", "Colors", "Vendor", "SL cắt", "Người yêu cầu", "Trạng thái luồng", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "CAT", "Test Complete", "1.4-1.6MM SUEDE", "BLACK", "HUNG FU", "5", "Lê Thị Thúy Hằng", "Chờ Hiệu test", "Đã cắt đủ mẫu"],
+      ["2026-12-22", "MERRELL", "Test Color", "NYLON BONDED M40", "17-4014TPG", "COATS", "3", "Nguyễn Thị Hải", "Chờ Hiệu test", "Cắt chỉ"],
+    ],
+    validations: { 2: BRAND_VAL, 3: SPEC_VAL },
+    guideNotes: [
+      "Nhận danh sách chờ cắt trực tiếp từ Hải & Hằng trên web.",
+      "Bấm 'Đã cắt → Chuyển Hiệu test' sau khi cắt xong để Hiệu thấy ngay.",
+    ],
   },
   "lab-hieu": {
-    title: "MẪU TRACKING THỰC HIỆN TEST HÀNG NGÀY — BÙI VĂN HIỆU",
-    filename: "Mau_Tracking_LAB_Hieu_SKU.xlsx",
-    subtitle: "Nhập tối giản hằng ngày — Vẫn tự động cộng KPI khi đồng nghiệp nhập kết quả PASS/FAIL",
-    headers: ["Ngày test", "Hãng (CAT/Merrell/Saucony)", "SL SKU test hôm nay", "Material", "Mã giày / Stock", "Ghi chú"],
-    sampleRow: ["2026-12-21", "SAUCONY", "6", "Mesh + Phylon Outsole", "S21034-210", "Hoàn thành gửi Uyên/Long nhập KQ"],
+    title: "LAB BƯỚC 3: TIẾN HÀNH TEST — BÙI VĂN HIỆU (CHƯA NHẬP KẾT QUẢ)",
+    filename: "Mau_Tracking_LAB_Hieu_TienHanhTest.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_Hieu_TienHanhTest.xlsx",
+    subtitle: "Nhận mẫu Tân đã cắt → cập nhật tiến hành test → chuyển Long / Uyên / Hà nhập kết quả PASS/FAIL",
+    headers: ["Ngày test", "Hãng", "Stock / ID", "Material Name", "SL SKU", "Người cắt", "Trạng thái luồng", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "SAUCONY", "S21034-210", "BC-ML0878 MESH", "1", "Thái Thị Tân", "Đã test — Chờ nhập KQ", "Chuyển Uyên nhập KQ 3.1"],
+      ["2026-12-22", "MERRELL", "J00003308", "DLS2158 WP TEXTILE", "1", "Thái Thị Tân", "Hiệu đang tiến hành test", "Đang chạy máy gập"],
+    ],
+    validations: { 2: BRAND_VAL },
+    guideNotes: [
+      "Anh Hiệu KHÔNG cần nhập PASS/FAIL — chỉ cập nhật đã tiến hành test / đã test xong.",
+      "Sau khi bấm 'Đã test xong', mẫu tự chạy sang hàng đợi của Long, Uyên, Hà.",
+    ],
+  },
+  "lab-long": {
+    title: "LAB BƯỚC 4: KẾT QUẢ 3.2 & PROP 65 (Cd / Pb) — PHẠM HOÀNG PHI LONG",
+    filename: "Mau_Tracking_LAB_Long_Prop65_32.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_Long_Prop65_32.xlsx",
+    subtitle: "Nhập kết quả PASS/FAIL · Test lần đầu / Retest (lần N) · Mã lỗi · Báo cáo Prop 65 (Cd & Pb)",
+    headers: ["Ngày", "SUB#", "Stock / SKU", "Hãng", "Collection / Material", "Loại test", "Lần thứ", "Cd", "Pb", "Kết quả 3.2", "Mã lỗi", "Số thực tế", "Người test", "Ngày HT"],
+    sampleRows: [
+      ["2026-12-22", "656167", "S71040-1", "SAUCONY", "Ride Millennium", "Test lần đầu", "1", "PASS", "PASS", "PASS", "", "Đạt toàn bộ", "Bùi Văn Hiệu", "2026-12-22"],
+      ["2026-12-22", "656968", "S21034-210", "SAUCONY", "Cohesion 18", "Retest", "2", "PASS", "FAIL", "FAIL", "WTM281: Bonding (Test keo)", "Toe L:3.2 / STD:4.0", "Bùi Văn Hiệu", "2026-12-22"],
+    ],
+    validations: { 4: BRAND_VAL, 6: STAGE_VAL, 8: RES_VAL, 9: RES_VAL, 10: RES_VAL },
+    includeLabFailures: true,
+    guideNotes: [
+      "Bắt buộc chọn Loại test (Test lần đầu / Retest) và Lần thứ mấy.",
+      "Nếu FAIL: chọn đúng mã lỗi trong 35 mã chuẩn WTM / ST / WH (xem Sheet 2).",
+      "Prop 65: kiểm soát cả Cd và Pb.",
+    ],
+  },
+  "lab-uyen": {
+    title: "LAB BƯỚC 4: KẾT QUẢ 3.1 & SLIP TEST — LÝ NGUYỄN PHƯƠNG UYÊN",
+    filename: "Mau_Tracking_LAB_Uyen_31_Slip.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_Uyen_31_Slip.xlsx",
+    subtitle: "3.1 Results & Slip Test (STD ≥0.3 ≤1.25) · Test lần đầu / Retest · 35 mã lỗi WTM/ST/WH",
+    headers: ["Ngày", "LAB ID / Stock", "Hãng", "Material / Pattern", "Outsole Code", "Loại test", "Lần thứ", "Kết quả", "Slip Test", "Mã lỗi", "Số thực tế", "Người test", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "11005251", "MERRELL", "JW-B054 250G", "MR-1854", "Test lần đầu", "1", "PASS", "PASS", "", "0.98/0.5/0.74/0.34", "Bùi Văn Hiệu", "Đạt STD"],
+      ["2026-12-22", "646135", "MERRELL", "ST-PD40f-08", "", "Retest", "2", "FAIL", "N/A", "WTM30: Lực xé (Tear strength)", "W:3.6 / STD:4.5", "Bùi Văn Hiệu", "Chờ Retest lần 3"],
+    ],
+    validations: { 3: BRAND_VAL, 6: STAGE_VAL, 8: RES_VAL, 9: `"PASS,FAIL,N/A"` },
+    includeLabFailures: true,
+    guideNotes: [
+      "Slip Test chuẩn: ≥0.3 và ≤1.25.",
+      "Chọn rõ Test lần đầu hoặc Retest + số lần test.",
+    ],
   },
   "lab-ha": {
-    title: "MẪU TRACKING COMPOUNDS 3.1 & ĐẾ NHẬP KHO 3.4 — NGUYỄN THỊ THU HÀ",
+    title: "LAB BƯỚC 4: COMPOUNDS 3.1 · ĐẾ KHO 3.4 · IN ÉP — NGUYỄN THỊ THU HÀ",
     filename: "Mau_Tracking_LAB_Ha_Compound_34.xlsx",
-    subtitle: "Chuẩn TRACKING 3.1 & Tracking Đế nhập kho 3.4 — Retest đến khi PASS",
-    headers: ["Ngày nhận", "Loại (3.1 Compound / 3.4 Đế kho)", "Stock", "PO", "Mã khuôn đế", "Type (IP/RB)", "Pattern", "NCU / Vendor", "SL", "Lot", "Kết quả Lần 1", "Lần Retest", "Mã lỗi (WTM/ST/WH)", "Tên file báo cáo"],
-    sampleRow: ["2026-12-21", "3.4 Đế kho", "J038009-M", "W34493", "MRS-1879(IP)", "IP", "MAIPO EXPLORER", "ST3", "1 ĐÔI", "2602XT", "PASS", "1", "", "BC_MRS1879.pdf"],
+    reportFilename: "BaoCao_ThucTe_LAB_Ha_Compound_34.xlsx",
+    subtitle: "Test lần đầu / Retest đến khi đạt · Mã khuôn đế · IP/RB · File báo cáo đính kèm",
+    headers: ["Ngày", "Stock / ID", "PO / Số Lab", "Mã khuôn đế", "Type (IP/RB)", "Material / Pattern", "Loại test", "Lần thứ", "Kết quả", "Mã lỗi", "Số thực tế", "File báo cáo", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "J038009-M", "W34493", "MRS-1879(IP)", "IP", "MAIPO EXPLORER", "Test lần đầu", "1", "PASS", "", "Hardness 48", "BC_MRS1879.pdf", "Đạt"],
+      ["2026-12-22", "SA-2567-1", "LAB-01", "SA-2567-1", "Compound", "LANCER RUN", "Retest", "2", "FAIL", "WH-02: Co rút (Shrinkage)", "Slab 2.4% / STD ≤2%", "BC_SA2567.pdf", "Retest lần 3"],
+    ],
+    validations: { 5: `"IP,RB,Compound,Print"`, 7: STAGE_VAL, 9: RES_VAL },
+    includeLabFailures: true,
+    guideNotes: [
+      "WTM31 cho In/Ép là mục test tham khảo.",
+      "Ghi rõ tên file báo cáo đính kèm để truy vết.",
+    ],
   },
   "lab-all": {
-    title: "MẪU TRACKING TỔNG HỢP PHÒNG LAB (4 PHÒNG) — TP LAB LÊ TRƯỜNG VŨ",
+    title: "TỔNG HỢP PHÒNG LAB (3.1 & 3.2) — TP LAB LÊ TRƯỜNG VŨ",
     filename: "Mau_Tracking_TongHop_Phong_LAB.xlsx",
-    subtitle: "Chuẩn quản trị chung 3.1 / 3.2 / T2 Công nghệ / T3–T4 Sản xuất",
-    headers: ["Ngày", "Phòng LAB", "Nhân sự phụ trách", "Hãng", "Mã giày / ID", "Material", "Loại test", "Kết quả (PASS/FAIL)", "Lần Retest", "Mã lỗi (WTM/ST/WH)", "Ghi chú"],
-    sampleRow: ["2026-12-21", "Lab Mẫu 3.1", "Lý Nguyễn Phương Uyên", "MERRELL", "11005251", "JW-B054", "Slip Test", "PASS", "1", "", "Đạt chuẩn"],
+    reportFilename: "BaoCao_ThucTe_TongHop_Phong_LAB.xlsx",
+    subtitle: "Toàn bộ chuỗi quy trình Hải/Hằng → Tân → Hiệu → Long/Uyên/Hà",
+    headers: ["Số phiếu", "Ngày", "Phòng LAB", "Trạng thái luồng", "Hãng", "Stock / ID", "Material", "Loại test", "Lần thứ", "Kết quả", "Mã lỗi", "Người lập", "Người cắt", "Người test", "Người nhập KQ"],
+    sampleRows: [
+      ["LAB-20261222-P01", "2026-12-22", "Lab 3.1", "Chờ Tân cắt liệu", "MERRELL", "J038275", "CORBETT WP LEATHER", "Test lần đầu", "1", "PENDING", "", "Nguyễn Thị Hải", "", "", ""],
+    ],
+    validations: { 3: `"Lab 3.1,Lab 3.2"`, 5: BRAND_VAL, 8: STAGE_VAL, 10: RES_VAL },
+    includeLabFailures: true,
+    guideNotes: ["Báo cáo liên kết tự động cả 4 bước trong phòng LAB Mẫu 3.1 & 3.2."],
   },
   claims: {
-    title: "MẪU TRACKING CLAIM ĐỀN TIỀN CHẤT LƯỢNG — TRẦN HOÀI BẢO",
+    title: "TRACKING CLAIM ĐỀN TIỀN CHẤT LƯỢNG — TRẦN HOÀI BẢO",
     filename: "Mau_Tracking_Bao_Claims.xlsx",
-    subtitle: "Chuẩn TRACKING BẢO CLAIMS.xlsx (Trụ sở chính · TBS Group)",
-    headers: ["No", "Claim No", "TBS No", "Ship to Country", "WWW SAP No", "Style Name", "SKU", "Upper Color", "Qty", "Claim Qty", "B-Grade", "C-Grade", "Charge back (USD)", "Issues", "Ngày kiểm hàng", "Ngày xuất", "Chuyền may", "Chuyền gò", "Claim Date", "Status"],
-    sampleRow: ["1", "QIR# 005268", "W34496", "PHILIPPINES", "4700626940", "AGILITY TRAIL", "J00003280", "BLACK", "1000", "65", "0", "0", "3336.02", "Sole gapping / Expanded EVA", "2026-12-10", "2026-12-15", "D3", "B6-2", "2026-12-20", "OPEN"],
+    reportFilename: "BaoCao_ThucTe_Claims_Bao.xlsx",
+    subtitle: "Chuẩn TRACKING BẢO CLAIMS.xlsx · Theo dõi đền tiền USD/VND & trạng thái CAPA",
+    headers: ["Claim No", "TBS No", "Năm", "Thị trường", "SAP / PO", "Style", "SKU", "Khách hàng", "Qty Lô", "Claim Qty", "Chuyền may", "Chuyền gò", "USD", "VND", "Lỗi Claim", "Trạng thái", "Miễn phạt"],
+    sampleRows: [
+      ["QIR# 005268", "W34496", "2026", "PHILIPPINES", "4700626940", "AGILITY TRAIL", "J00003280", "WWW", "1000", "65", "D3", "B6-2", "3336.02", "84901709", "Expanded EVA / Sole gapping", "OPEN", "Không"],
+    ],
+    validations: { 16: `"OPEN,INVESTIGATING,CAPA_PENDING,CLOSED"`, 17: `"Không,Dismissed"` },
+    guideNotes: ["Claim Dismissed (Miễn phạt) được tách riêng không cộng vào tổng thiệt hại phải đền."],
   },
+};
+
+function styleResultCell(cell: ExcelJS.Cell, val: string) {
+  const up = val.toUpperCase();
+  if (up === "PASS" || up === "ĐẠT" || up === "HOÀN THÀNH" || up === "OK" || up === "CLOSED") {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCFCE7" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FF166534" } };
+  } else if (up === "FAIL" || up === "LỖI" || up.includes("FAIL")) {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEE2E2" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FF991B1B" } };
+  } else if (up.includes("CHỜ KQ") || up === "PENDING") {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3E8FF" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FF6B21A8" } };
+  } else if (up.includes("CHỜ") || up.includes("ĐANG")) {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FF92400E" } };
+  }
+}
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: "thin", color: { argb: "FFCBD5E1" } },
+  bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+  left: { style: "thin", color: { argb: "FFCBD5E1" } },
+  right: { style: "thin", color: { argb: "FFCBD5E1" } },
 };
 
 export async function GET(req: Request) {
@@ -104,69 +261,336 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const type = url.searchParams.get("type") || "qa-diep";
-  const def = TEMPLATES[type] || TEMPLATES["qa-diep"];
+  const mode = url.searchParams.get("mode") === "report" ? "report" : "template";
+  const def = TEMPLATES[type];
+  if (!def) {
+    return NextResponse.json({ error: "Loại mẫu Tracking không hợp lệ." }, { status: 400 });
+  }
+
+  // Strict RBAC for live reports
+  const isExec = session.role === "ADMIN" || session.role === "DIRECTOR";
+  const state = readStore();
+  if (mode === "report" && !isExec) {
+    if (type.startsWith("lab-") && session.role !== "LAB_MANAGER" && session.role !== "QA_LAB") {
+      return NextResponse.json({ error: "Không đủ quyền tải báo cáo LAB." }, { status: 403 });
+    }
+    if (type === "claims" && session.role !== "CLAIMS_MANAGER") {
+      return NextResponse.json({ error: "Chỉ Bảo (Claims), PGĐ QLCL hoặc Admin được tải báo cáo Claims." }, { status: 403 });
+    }
+  }
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "TBS Group QMS — Trung tâm Giày Mẫu";
   wb.created = new Date();
 
-  const ws = wb.addWorksheet("Tracking");
+  const sheetName = mode === "report" ? "Báo cáo thực tế" : "Tracking Mẫu";
+  const ws = wb.addWorksheet(sheetName, {
+    pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
   const lastCol = def.headers.length;
+
+  // Row 1: Branded TBS Green Banner
   ws.mergeCells(1, 1, 1, lastCol);
   const titleCell = ws.getCell(1, 1);
-  titleCell.value = def.title;
-  titleCell.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
+  titleCell.value = `${mode === "report" ? "[BÁO CÁO THỰC TẾ] " : "[MẪU TRACKING] "}${def.title}`;
+  titleCell.font = { name: "Arial", bold: true, size: 13, color: { argb: "FFFFFFFF" } };
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF008744" } };
   titleCell.alignment = { horizontal: "center", vertical: "middle" };
-  ws.getRow(1).height = 28;
+  ws.getRow(1).height = 32;
 
+  // Row 2: Subtitle & metadata
   ws.mergeCells(2, 1, 2, lastCol);
   const subCell = ws.getCell(2, 1);
-  subCell.value = `${def.subtitle} | Địa chỉ: 5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM | Tải bởi: ${session.fullName}`;
-  subCell.font = { italic: true, size: 10, color: { argb: "FF475569" } };
-  subCell.alignment = { vertical: "middle" };
-  ws.getRow(2).height = 20;
+  subCell.value = `${def.subtitle} | 5A Đường Đỗ Mười, P. Dĩ An, TP.HCM | Xuất bởi: ${session.fullName} (${new Date().toLocaleDateString("vi-VN")})`;
+  subCell.font = { name: "Arial", italic: true, size: 9.5, color: { argb: "FF065F46" } };
+  subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECFDF5" } };
+  subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(2).height = 22;
 
+  // Row 3: Quick note / KPI strip
+  ws.mergeCells(3, 1, 3, lastCol);
+  const infoCell = ws.getCell(3, 1);
+  infoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+  infoCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF334155" } };
+  infoCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(3).height = 20;
+
+  // Row 4: Table Headers
   const headerRow = ws.addRow(def.headers);
-  headerRow.height = 26;
+  headerRow.height = 28;
   headerRow.eachCell((cell) => {
-    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEA580C" } };
+    cell.font = { name: "Arial", bold: true, size: 9.5, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: mode === "report" ? "FF065F46" : "FFEA580C" } };
     cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    cell.border = {
-      top: { style: "thin", color: { argb: "FFCBD5E1" } },
-      bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
-      left: { style: "thin", color: { argb: "FFCBD5E1" } },
-      right: { style: "thin", color: { argb: "FFCBD5E1" } },
-    };
+    cell.border = THIN_BORDER;
   });
 
-  const sample = ws.addRow(def.sampleRow);
-  sample.eachCell((cell) => {
-    cell.font = { size: 10, italic: true, color: { argb: "FF334155" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECFDF5" } };
-    cell.alignment = { vertical: "middle", wrapText: true };
-    cell.border = {
-      top: { style: "thin", color: { argb: "FFCBD5E1" } },
-      bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
-      left: { style: "thin", color: { argb: "FFCBD5E1" } },
-      right: { style: "thin", color: { argb: "FFCBD5E1" } },
-    };
+  if (mode === "template") {
+    infoCell.value = "Hướng dẫn: Dòng 5–6 là dữ liệu mẫu tham khảo (có thể xóa khi nhập). Các dòng bên dưới đã cài sẵn Dropdown chọn nhanh & xem mã lỗi tại Sheet 2.";
+    for (const sRow of def.sampleRows) {
+      const r = ws.addRow(sRow);
+      r.height = 21;
+      r.eachCell((cell, colNum) => {
+        cell.font = { name: "Arial", size: 9.5, italic: true, color: { argb: "FF1E293B" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
+        cell.alignment = { vertical: "middle", wrapText: true };
+        cell.border = THIN_BORDER;
+        if (typeof cell.value === "string") styleResultCell(cell, cell.value);
+        void colNum;
+      });
+    }
+    // Add 30 clean formatted blank rows + Excel data validation dropdowns
+    for (let i = 0; i < 30; i++) {
+      const blank = ws.addRow(new Array(lastCol).fill(""));
+      blank.height = 20;
+      const zebra = i % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
+      for (let c = 1; c <= lastCol; c++) {
+        const cell = blank.getCell(c);
+        cell.font = { name: "Arial", size: 9.5 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: zebra } };
+        cell.border = THIN_BORDER;
+        cell.alignment = { vertical: "middle", wrapText: true };
+        if (def.validations?.[c]) {
+          cell.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: [def.validations[c]],
+          };
+        }
+      }
+    }
+  } else {
+    // REAL LIVE REPORT MODE
+    let dataRows: (string | number)[][] = [];
+    if (type.startsWith("qa-")) {
+      const ownerId =
+        type === "qa-diep" ? "u-diep" : type === "qa-hien" ? "u-hien" : type === "qa-oai" ? "u-oai" : "u-thoa";
+      const qcList = state.qcInspections.filter((q) => !q.isDeleted && q.createdBy === ownerId);
+      const totChecked = qcList.reduce((s, r) => s + r.checkedQty, 0);
+      const totPass = qcList.reduce((s, r) => s + r.passedQty, 0);
+      const totDef = qcList.reduce((s, r) => s + r.defectiveQty, 0);
+      infoCell.value = `Tổng phiếu: ${qcList.length}  |  Tổng kiểm: ${totChecked}  |  Đạt: ${totPass}  |  Lỗi: ${totDef}  |  RFT TB: ${totChecked > 0 ? ((totPass / totChecked) * 100).toFixed(1) : 100}%`;
+      dataRows = qcList.slice(0, 500).map((q) => {
+        const defText = q.defects.map((d) => `${d.code}(${d.qty})`).join(", ");
+        if (type === "qa-oai") {
+          return [
+            q.inspectionDate,
+            q.zoneName || "Đầu vào",
+            q.processStageText || q.subTask || "",
+            q.styleCode,
+            q.patternName || q.styleCode,
+            q.workHourSlot,
+            q.materialType || "Da",
+            UNIT_LABELS[q.unit || "TAM"],
+            q.checkedQty,
+            q.passedQty,
+            q.defectiveQty,
+            q.colorMatchOk === false ? "Lệch màu" : "OK",
+            q.materialGrade || "Da đẹp / OK",
+            q.usablePct != null ? `${q.usablePct}%` : "",
+            defText,
+          ];
+        }
+        return [
+          q.inspectionDate,
+          q.zoneName || "",
+          q.processStageText || q.subTask || "",
+          q.styleCode,
+          q.patternName || q.styleCode,
+          q.workHourSlot,
+          UNIT_LABELS[q.unit || "DOI"],
+          q.checkedQty,
+          q.passedQty,
+          q.defectiveQty,
+          `${q.rftPct}%`,
+          defText,
+          q.notes || "",
+        ];
+      });
+    } else if (type === "claims") {
+      const list = state.claims;
+      const active = list.filter((c) => !c.isDismissed);
+      const totalUsd = active.reduce((s, c) => s + c.amountUsd, 0).toFixed(2);
+      infoCell.value = `Tổng Claim: ${list.length}  |  Đang xử lý/đền tiền: ${active.length} (${totalUsd} USD)  |  Dismissed (miễn phạt): ${list.length - active.length}`;
+      dataRows = list.map((c) => [
+        c.claimNo,
+        c.tbsNo || "",
+        c.claimYear,
+        c.shipToCountry || "",
+        c.sapNo || c.poNumber,
+        c.styleCode,
+        c.sku || "",
+        c.customerName,
+        c.lotQty || 0,
+        c.claimQty || 0,
+        c.sewingLine || "",
+        c.lastingLine || "",
+        c.amountUsd,
+        Math.round(c.amountUsd * state.exchangeRateVnd),
+        c.defectSummary,
+        c.status,
+        c.isDismissed ? "Dismissed" : "Không",
+      ]);
+    } else {
+      // LAB live reports
+      const labAll = [...state.labTests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const scopeMap: Record<string, string> = {
+        "lab-tan": "Thái Thị Tân",
+        "lab-hieu": "Bùi Văn Hiệu",
+        "lab-long": "Phạm Hoàng Phi Long",
+        "lab-uyen": "Lý Nguyễn Phương Uyên",
+        "lab-ha": "Nguyễn Thị Thu Hà",
+      };
+      const filtered =
+        type === "lab-all"
+          ? labAll
+          : type === "lab-spec"
+          ? labAll.filter((t) => t.taskCategory === "SPEC_REVIEW" || t.specTestType)
+          : labAll.filter((t) => {
+              const nm = scopeMap[type];
+              if (!nm) return true;
+              return (
+                t.testerName === nm ||
+                t.cutByName === nm ||
+                t.testedByName === nm ||
+                t.resultByName === nm
+              );
+            });
+      const passCnt = filtered.filter((t) => t.result === "PASS").length;
+      const failCnt = filtered.filter((t) => t.result === "FAIL").length;
+      const pendCnt = filtered.filter((t) => t.result === "PENDING").length;
+      infoCell.value = `Tổng bản ghi: ${filtered.length}  |  PASS: ${passCnt}  |  FAIL: ${failCnt}  |  Chờ xử lý / KQ: ${pendCnt}`;
+
+      dataRows = filtered.map((t) => {
+        const stageTxt = t.testStage === "RETEST" || (t.retestRound || 1) > 1 ? "Retest" : "Test lần đầu";
+        const wfTxt = LAB_WORKFLOW_LABELS[t.workflowStage || "COMPLETED"];
+        if (type === "lab-spec") {
+          return [
+            t.receivedDate || t.testDate,
+            t.brand || "",
+            t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : "",
+            t.developmentTeam || "",
+            t.materialName || "",
+            t.colorway,
+            t.vendor || "",
+            t.application || "",
+            t.materialType || "",
+            t.submissionNo || "",
+            t.requestedLevel || "",
+            t.season || "",
+            wfTxt,
+            t.conditionSummary,
+          ];
+        }
+        if (type === "lab-tan") {
+          return [t.cutDate || t.testDate, t.brand || "", t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : "", t.materialName || "", t.colorway, t.vendor || "", t.cutQty || 0, t.testerName, wfTxt, t.conditionSummary];
+        }
+        if (type === "lab-hieu") {
+          return [t.testedDate || t.testDate, t.brand || "", t.styleCode, t.materialName || "", t.skuCount || 1, t.cutByName || "", wfTxt, t.conditionSummary];
+        }
+        if (type === "lab-long") {
+          return [t.testDate, t.submissionNo || "", t.styleCode, t.brand || "", t.collectionName || t.materialName || "", stageTxt, t.retestRound || 1, t.cdResult || "N/A", t.pbResult || "N/A", t.result, t.failureCode || "", t.actualValue || "", t.testedByName || "", t.finishedDate || ""];
+        }
+        if (type === "lab-uyen") {
+          return [t.testDate, t.submissionNo || t.styleCode, t.brand || "", t.materialName || "", t.outsoleCode || "", stageTxt, t.retestRound || 1, t.result, t.slipResult || "N/A", t.failureCode || "", t.actualValue || "", t.testedByName || "", t.conditionSummary];
+        }
+        if (type === "lab-ha") {
+          return [t.testDate, t.styleCode, t.poNumber, t.moldCode || "", t.soleType || "", t.materialName || "", stageTxt, t.retestRound || 1, t.result, t.failureCode || "", t.actualValue || "", t.attachmentName || "", t.conditionSummary];
+        }
+        return [t.reportNo, t.testDate, t.facility === "LAB_32" ? "Lab 3.2" : "Lab 3.1", wfTxt, t.brand || "", t.styleCode, t.materialName || "", stageTxt, t.retestRound || 1, t.result, t.failureCode || "", t.testerName, t.cutByName || "", t.testedByName || "", t.resultByName || ""];
+      });
+    }
+
+    dataRows.forEach((rowVals, i) => {
+      const r = ws.addRow(rowVals);
+      r.height = 20;
+      const zebra = i % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
+      r.eachCell((cell) => {
+        cell.font = { name: "Arial", size: 9.5, color: { argb: "FF0F172A" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: zebra } };
+        cell.alignment = { vertical: "middle", wrapText: true };
+        cell.border = THIN_BORDER;
+        if (typeof cell.value === "string") styleResultCell(cell, cell.value);
+      });
+    });
+  }
+
+  ws.views = [{ state: "frozen", ySplit: 4 }];
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: lastCol } };
+  ws.columns = def.headers.map((h) => ({ width: Math.min(34, Math.max(13, h.length + 4)) }));
+
+  // Sheet 2: Guide & Reference Defect Codes
+  const wsRef = wb.addWorksheet("Hướng dẫn & Mã lỗi");
+  wsRef.mergeCells("A1:D1");
+  const rTitle = wsRef.getCell("A1");
+  rTitle.value = `HƯỚNG DẪN NHẬP LIỆU & BẢNG MÃ LỖI — ${def.title}`;
+  rTitle.font = { name: "Arial", bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+  rTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF008744" } };
+  rTitle.alignment = { horizontal: "center", vertical: "middle" };
+  wsRef.getRow(1).height = 26;
+
+  wsRef.addRow([]);
+  const gHead = wsRef.addRow(["#", "Quy định / Hướng dẫn bắt buộc"]);
+  gHead.eachCell((c) => {
+    c.font = { name: "Arial", bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEA580C" } };
+    c.border = THIN_BORDER;
+  });
+  def.guideNotes.forEach((n, idx) => {
+    const row = wsRef.addRow([idx + 1, n]);
+    row.eachCell((c) => {
+      c.font = { name: "Arial", size: 9.5 };
+      c.border = THIN_BORDER;
+    });
   });
 
-  ws.views = [{ state: "frozen", ySplit: 3 }];
-  ws.columns = def.headers.map((h) => ({ width: Math.min(36, Math.max(15, h.length + 4)) }));
+  if (def.defectCategoryFilter && def.defectCategoryFilter.length > 0) {
+    wsRef.addRow([]);
+    const dHead = wsRef.addRow(["Mã lỗi", "Tên lỗi", "Mức độ", "Nhóm"]);
+    dHead.eachCell((c) => {
+      c.font = { name: "Arial", bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF065F46" } };
+      c.border = THIN_BORDER;
+    });
+    const list = state.defectCodes.filter((d) => def.defectCategoryFilter!.includes(d.categoryId));
+    for (const d of list) {
+      const cat = state.defectCategories.find((c) => c.id === d.categoryId)?.name || "";
+      const row = wsRef.addRow([d.code, d.name, d.defaultSeverity, cat]);
+      row.eachCell((c) => {
+        c.font = { name: "Arial", size: 9.5 };
+        c.border = THIN_BORDER;
+      });
+    }
+  }
 
-  const state = readStore();
+  if (def.includeLabFailures) {
+    wsRef.addRow([]);
+    const lHead = wsRef.addRow(["STT", "Mã lỗi LAB (WTM/ST/WH)", "Mô tả chi tiết"]);
+    lHead.eachCell((c) => {
+      c.font = { name: "Arial", bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF065F46" } };
+      c.border = THIN_BORDER;
+    });
+    LAB_FAILURE_CODES.forEach((fc, idx) => {
+      const row = wsRef.addRow([idx + 1, fc.code, fc.name]);
+      row.eachCell((c) => {
+        c.font = { name: "Arial", size: 9.5 };
+        c.border = THIN_BORDER;
+      });
+    });
+  }
+  wsRef.columns = [{ width: 14 }, { width: 46 }, { width: 32 }, { width: 28 }];
+
   const actor = toActorSnapshot(session);
+  const outName = mode === "report" ? def.reportFilename : def.filename;
   appendAuditLog(state, {
     entityType: "EXPORT",
-    entityId: `template_${type}`,
+    entityId: `${mode}_${type}`,
     action: "EXPORT",
     actorId: actor.id,
     actorName: actor.fullName,
     actorRole: actor.role,
-    reason: `Tải mẫu Excel Tracking bắt buộc: ${def.filename}`,
+    reason: `Tải ${mode === "report" ? "báo cáo thực tế" : "mẫu Tracking"}: ${outName}`,
   });
   persistStore(state);
 
@@ -175,7 +599,7 @@ export async function GET(req: Request) {
     status: 200,
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${def.filename}"`,
+      "Content-Disposition": `attachment; filename="${outName}"`,
     },
   });
 }

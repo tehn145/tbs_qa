@@ -4,8 +4,8 @@
 > **Đơn vị áp dụng:** **Trụ sở chính — Trung tâm Giày Mẫu** (`5A Đường Đỗ Mười, Phường Dĩ An, Thành phố Hồ Chí Minh`)  
 > **Chủ trì phát triển:** **Kĩ sư Ngô Kim Thành** (Quản lý Hệ thống / Admin — Kĩ sư Trí tuệ Nhân tạo)  
 > **Chỉ đạo chuyên môn:** **Bà Nguyễn Thị Tâm** — Phó Giám đốc Quản lý Chất lượng (PGĐ QLCL WWW)  
-> **Phiên bản tài liệu:** `v2.0.0` (Cập nhật định hướng **QA Quản trị Chất lượng + LAB + CAP + Tái chế + 6 Sigma**)  
-> **Ngày cập nhật:** `2026-12-19`
+> **Phiên bản tài liệu:** `v2.3.0` (Chốt rà soát cuối trước khi gắn Supabase — 2 Phòng LAB Mẫu, 141 mã lỗi, phân tách đúng người/đúng việc)  
+> **Ngày cập nhật:** `2026-12-21`
 
 ---
 
@@ -13,20 +13,18 @@
 
 1. **TBS Trụ sở chính — Trung tâm Giày Mẫu (KHÔNG phải nhà máy/chi nhánh đại trà như Lefaso, Kiên Giang 1, Kiên Giang 2, Long Xuyên, Mỹ Phong,...):**
    - Chúng ta **KHÔNG vận hành theo kiểu QC nhặt từng lỗi trên hàng chục chuyền sản xuất đại trà**.
-   - Chúng ta là **Bộ phận QA (Đảm bảo Chất lượng)** kiểm soát chất lượng tổng thể theo **KPI chuỗi**, **báo cáo ca/tuần/tháng/năm**, **lũy kế lỗi**, **CAP (Corrective Action Plan)**, **Tái chế (Rework/Block Rate)**, **CFA Kiểm hàng AQL**, **6 Sigma (DPMO / Sigma Level / RTY / p-Chart)**, và **4 phòng LAB Testing**.
+   - Chúng ta là **Bộ phận QA (Đảm bảo Chất lượng)** kiểm soát chất lượng tổng thể theo **KPI chuỗi**, **báo cáo ca/tuần/tháng/năm**, **lũy kế lỗi**, **CAP (Corrective Action Plan)**, **Tái chế (Rework/Block Rate)**, **CFA Kiểm hàng AQL**, **6 Sigma (DPMO / Sigma Level / RTY / p-Chart)**, và **2 phòng LAB Testing đang vận hành**.
 2. **Cơ cấu Phân xưởng / Tổ tinh gọn thực tế tại Trung tâm Giày Mẫu (6 Khâu):**
-   - **Đầu vào (`INPUT`)**: Vật tư & Phụ liệu may (`V01`–`V17`). Phụ trách: **Trần Thanh Oai** (Vật tư), **Vũ Thị Điệp** (Chặt - Cán dán - In/Ép), **Hà Thị Hiền** (Đầu vào).
-   - **Cắt (`CUT`)**: Chặt, lạng & cán dán (`C01`–`C18`). Phụ trách: **Vũ Thị Điệp**.
-   - **In / Ép (`PRINT`)**: **1 tổ In-Ép** (`I01`–`I18`). Phụ trách: **Vũ Thị Điệp**.
-   - **May (`STITCH`)**: **3 tổ May** (Tổ May Mẫu 1, Tổ May Mẫu 2, Tổ May Mẫu 3) (`M01`–`M27`, phân cấp đúng màu Excel: Đỏ = Critical, Vàng = Major, Xanh = Minor). Phụ trách: **Trần Kim Thoa**.
-   - **Đế (`SOLE`)**: Đế & Bonding (`D01`–`D12`).
-   - **Gò (`LAST`)**: **1 tổ Gò** (Tổ Gò Mẫu 1) (`G01`–`G26`, phân cấp đúng màu Excel). Phụ trách: **Trần Kim Thoa** *(kiêm nhiệm **CFA Kiểm hàng AQL**)*.
-3. **Quản lý 4 Phòng LAB Testing:**
-   - **Lab Mẫu 3.1 Testing** (`LAB-31`) — Kiểm nghiệm vật tư & mẫu phát triển
-   - **Lab Mẫu 3.2 Testing** (`LAB-32`) — Kiểm nghiệm thành phẩm giày mẫu & Bonding
-   - **Lab T2 Công nghệ** (`LAB-T2`) — Thử nghiệm công nghệ ép, keo, quy trình mới
-   - **Lab T3–T4 Sản xuất** (`LAB-T34`) — Kiểm nghiệm sản xuất & Safety Test
-   - Trưởng phòng LAB: **Lê Trường Vũ** (TP LAB Test WWW) cùng 7 nhân sự LAB/Safety.
+   - **Đầu vào (`INPUT`)**: Vật tư & Phụ liệu may (`V01`–`V20`), Giày CFM (`E01`–`E09`). Phụ trách: **Trần Thanh Oai** (Vật tư), **Vũ Thị Điệp** (Stock: Chặt / In / Ép / Thêu), **Hà Thị Hiền** (Giày CFM).
+   - **Cắt (`CUT`)**: Chặt, lạng & cán dán (`C01`–`C20`). Phụ trách: **Vũ Thị Điệp**.
+   - **In / Ép (`PRINT`)**: **1 tổ In-Ép** (`I01`–`I21`). Phụ trách: **Vũ Thị Điệp**.
+   - **May (`STITCH`)**: **3 tổ May** (Tổ May Mẫu 1, Tổ May Mẫu 2, Tổ May Mẫu 3) (`M01`–`M29`). Phụ trách: **Trần Thị Kim Thoa**.
+   - **Đế (`SOLE`)**: Đế & Bonding (`D01`–`D16`).
+   - **Gò (`LAST`)**: **1 tổ Gò** (Tổ Gò Mẫu 1) (`G01`–`G26`). Phụ trách: **Trần Thị Kim Thoa** *(kiêm nhiệm **CFA Kiểm hàng AQL** & ghi nhận **Tái chế**)*.
+3. **Quản lý 2 Phòng LAB Testing đang vận hành (đã ngưng T2 Công nghệ & T3–T4 Sản xuất):**
+   - **Lab Mẫu 3.1 Testing** (`LAB_31`) — Kiểm nghiệm vật tư, Slip Test, Compounds 3.1 & tab Đế nhập kho 3.4
+   - **Lab Mẫu 3.2 Testing** (`LAB_32`) — Kiểm nghiệm thành phẩm giày mẫu, Bonding & Prop 65 (Cd/Pb)
+   - Trưởng phòng LAB: **Lê Trường Vũ** (TP LAB Test WWW) cùng 7 nhân sự LAB/Safety (Tân, Hải, Hằng, Long, Uyên, Hiệu, Hà).
 
 ---
 

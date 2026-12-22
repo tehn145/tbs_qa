@@ -27,7 +27,9 @@ const CreateCapSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Tài khoản chỉ có quyền phân hệ Claim." }, { status: 403 });
+  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+    return NextResponse.json({ error: "Tài khoản này không thuộc phạm vi theo dõi CAP sản xuất/QA." }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
@@ -54,7 +56,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Không đủ quyền." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.role !== "QA") {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được tạo hồ sơ CAP (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
+  }
 
   const body = await req.json();
   const parsed = CreateCapSchema.safeParse(body);
@@ -110,7 +114,9 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER") return NextResponse.json({ error: "Không đủ quyền." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.role !== "QA") {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được cập nhật trạng thái CAP." }, { status: 403 });
+  }
 
   const body = (await req.json()) as { id: string; status: CapStatus; afterPhotoUrl?: string };
   const state = readStore();

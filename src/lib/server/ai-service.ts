@@ -95,7 +95,7 @@ Dữ liệu tổng hợp:
       },
       {
         priority: "TRUNG BÌNH",
-        action: `Tăng tần suất kiểm chéo (patrol QC) tại khung giờ ${worstHour?.slot ?? "14:30-15:30"} và kiểm tra thông số máy ép/máy may.`,
+        action: `Tăng tần suất kiểm chéo (patrol QA) tại khung giờ ${worstHour?.slot ?? "Chiều"} và kiểm tra thông số máy ép/máy may.`,
         owner: "Bộ phận Bảo trì & QC",
         deadline: "3 ngày tới",
       },
@@ -118,7 +118,7 @@ export async function answerCopilotQuestion(
   if (apiKey) {
     try {
       const ai = new GoogleGenAI({ apiKey });
-      const prompt = `Bạn là AI Quality Copilot nội bộ của TBS Group — Trung tâm Giày Mẫu (5A Xuyên Á, Dĩ An).
+      const prompt = `Bạn là AI Quality Copilot nội bộ của TBS Group — Trung tâm Giày Mẫu (5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM).
 Trả lời bằng tiếng Việt súc tích, chuyên nghiệp, có số liệu dẫn chứng chính xác từ dữ liệu thực tế dưới đây. Không bịa số liệu không có trong dữ liệu.
 
 Dữ liệu hiện tại:

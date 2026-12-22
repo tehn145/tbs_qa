@@ -1,28 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, FileSpreadsheet, FlaskConical, Plus, RotateCcw, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FlaskConical,
+  Paperclip,
+  Play,
+  Plus,
+  RefreshCw,
+  Scissors,
+  Send,
+  X,
+} from "lucide-react";
 import { formatDateVi, todayYmd } from "@/lib/format";
+import type {
+  LabBrand,
+  LabFacilityCode,
+  LabSpecTestType,
+  LabTaskCategory,
+  LabTestRecord,
+  LabTestStage,
+  LabTestType,
+  SafeUser,
+} from "@/types/qms";
 import {
   LAB_BRAND_LABELS,
-  LAB_FACILITY_LABELS,
   LAB_FAILURE_CODES,
-  LAB_TEST_TYPE_LABELS,
-  TASK_SCOPE_LABELS,
-  type LabBrand,
-  type LabFacilityCode,
-  type LabTaskCategory,
-  type LabTestRecord,
-  type LabTestType,
-  type SafeUser,
+  LAB_SPEC_TEST_LABELS,
+  LAB_WORKFLOW_LABELS,
 } from "@/types/qms";
 
-interface FacilitySummary {
+interface FacStat {
   facility: LabFacilityCode;
   label: string;
   total: number;
   pass: number;
   fail: number;
+  pending: number;
   passRate: number;
 }
 
@@ -35,66 +52,185 @@ interface StaffKpi {
   todayRecords: number;
   passCount: number;
   failCount: number;
+  pendingCount: number;
   totalCut: number;
   totalSku: number;
+  colorCount: number;
+  completeCount: number;
   reuseCount: number;
-  needTestCount: number;
   retestCount: number;
 }
 
-function getTemplateKeyForScope(scope?: string): string {
-  if (scope === "LAB_TAN_CUT") return "lab-tan";
-  if (scope === "LAB_HAI_MERRELL" || scope === "LAB_HANG_CAT_SAUCONY") return "lab-spec";
-  if (scope === "LAB_LONG_PROP65") return "lab-long";
-  if (scope === "LAB_UYEN_31_SLIP") return "lab-uyen";
-  if (scope === "LAB_HIEU_SKU") return "lab-hieu";
-  if (scope === "LAB_HA_COMPOUND_34") return "lab-ha";
-  return "lab-all";
+interface PipelineQueues {
+  waitingCut: LabTestRecord[];
+  readyForTest: LabTestRecord[];
+  testing: LabTestRecord[];
+  pendingResult: LabTestRecord[];
 }
 
-function getCategoryForScope(scope?: string): LabTaskCategory {
-  if (scope === "LAB_TAN_CUT") return "CUT_MATERIAL";
-  if (scope === "LAB_HAI_MERRELL" || scope === "LAB_HANG_CAT_SAUCONY") return "SPEC_REVIEW";
-  if (scope === "LAB_LONG_PROP65") return "PROP65_32";
-  if (scope === "LAB_UYEN_31_SLIP") return "LAB31_SLIP";
-  if (scope === "LAB_HIEU_SKU") return "TEST_EXECUTION";
-  if (scope === "LAB_HA_COMPOUND_34") return "COMPOUND_34";
-  return "STANDARD_TEST";
-}
+const SCOPE_META: Record<
+  string,
+  {
+    title: string;
+    subtitle: string;
+    templateKey: string;
+    category: LabTaskCategory;
+    ctaLabel: string;
+  }
+> = {
+  LAB_MANAGER: {
+    title: "Quản trị Phòng LAB Test (3.1 & 3.2)",
+    subtitle: "Lê Trường Vũ · Giám sát toàn bộ luồng Hải/Hằng → Tân → Hiệu → Long/Uyên/Hà & KPI nhân sự",
+    templateKey: "lab-all",
+    category: "STANDARD_TEST",
+    ctaLabel: "Thêm phiếu test",
+  },
+  LAB_TAN_CUT: {
+    title: "Cắt Vật tư LAB — CAT · Merrell · Saucony",
+    subtitle: "Thái Thị Tân · Nhận yêu cầu cắt liệu từ Hải & Hằng → xác nhận đã cắt để chuyển sang Hiệu test",
+    templateKey: "lab-tan",
+    category: "CUT_MATERIAL",
+    ctaLabel: "Ghi cắt phát sinh (Chỉ/Bông gai)",
+  },
+  LAB_HAI_MERRELL: {
+    title: "Spec Kinh doanh — Merrell",
+    subtitle: "Nguyễn Thị Hải · Nhập liệu Test Color (màu mới) / Test Complete (liệu mới) → chuyển tự động cho Tân cắt",
+    templateKey: "lab-spec",
+    category: "SPEC_REVIEW",
+    ctaLabel: "Nhập yêu cầu test Merrell",
+  },
+  LAB_HANG_CAT_SAUCONY: {
+    title: "Spec Kinh doanh — CAT & Saucony",
+    subtitle: "Lê Thị Thúy Hằng · Nhập liệu Test Color (màu mới) / Test Complete (liệu mới) → chuyển tự động cho Tân cắt",
+    templateKey: "lab-spec",
+    category: "SPEC_REVIEW",
+    ctaLabel: "Nhập yêu cầu test CAT / Saucony",
+  },
+  LAB_LONG_PROP65: {
+    title: "Kết quả 3.2 & Báo cáo Prop 65 (Cd / Pb)",
+    subtitle: "Phạm Hoàng Phi Long · Nhập kết quả PASS/FAIL cho mẫu Hiệu đã test (chọn Test lần đầu / Retest) & Prop 65",
+    templateKey: "lab-long",
+    category: "PROP65_32",
+    ctaLabel: "Nhập báo cáo Prop 65 / 3.2 mới",
+  },
+  LAB_UYEN_31_SLIP: {
+    title: "Kết quả 3.1 & Slip Test (STD ≥0.3 ≤1.25)",
+    subtitle: "Lý Nguyễn Phương Uyên · Nhập kết quả PASS/FAIL (lần đầu hoặc Retest kèm mã lỗi WTM/ST/WH)",
+    templateKey: "lab-uyen",
+    category: "LAB31_SLIP",
+    ctaLabel: "Nhập KQ 3.1 / Slip Test mới",
+  },
+  LAB_HIEU_SKU: {
+    title: "Tiến hành Test LAB (Chưa nhập kết quả)",
+    subtitle: "Bùi Văn Hiệu · Nhận liệu Tân đã cắt → bấm Đang test / Đã test xong (chuyển Long/Uyên/Hà nhập PASS/FAIL)",
+    templateKey: "lab-hieu",
+    category: "TEST_EXECUTION",
+    ctaLabel: "Ghi nhanh SKU ngoài luồng",
+  },
+  LAB_HA_COMPOUND_34: {
+    title: "Compounds 3.1 · Đế nhập kho 3.4 · In / Ép",
+    subtitle: "Nguyễn Thị Thu Hà · Nhập kết quả PASS/FAIL (lần đầu hoặc Retest đến khi đạt) kèm file báo cáo",
+    templateKey: "lab-ha",
+    category: "COMPOUND_34",
+    ctaLabel: "Nhập KQ Compounds / 3.4 / In Ép",
+  },
+};
 
 export default function LabPage() {
   const [me, setMe] = useState<SafeUser | null>(null);
   const [items, setItems] = useState<LabTestRecord[]>([]);
-  const [facilities, setFacilities] = useState<FacilitySummary[]>([]);
+  const [facilities, setFacilities] = useState<FacStat[]>([]);
   const [staffKpis, setStaffKpis] = useState<StaffKpi[]>([]);
+  const [queues, setQueues] = useState<PipelineQueues>({
+    waitingCut: [],
+    readyForTest: [],
+    testing: [],
+    pendingResult: [],
+  });
   const [pendingRetests, setPendingRetests] = useState<LabTestRecord[]>([]);
   const [canSeeAllLab, setCanSeeAllLab] = useState(false);
-  const [selectedFac, setSelectedFac] = useState("ALL");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [retestTarget, setRetestTarget] = useState<LabTestRecord | null>(null);
-  const [msg, setMsg] = useState("");
 
+  const [adminScope, setAdminScope] = useState<string>("LAB_MANAGER");
+  const [facFilter, setFacFilter] = useState("ALL");
+  const [subTab, setSubTab] = useState<"PRIMARY" | "SECONDARY" | "PRINT">("PRIMARY");
+  const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  // Create modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [retestParent, setRetestParent] = useState<LabTestRecord | null>(null);
+
+  // Quick Result Entry modal (for Long / Uyên / Hà / Admin on tested records)
+  const [resultTarget, setResultTarget] = useState<LabTestRecord | null>(null);
+  const [resForm, setResForm] = useState({
+    result: "PASS" as "PASS" | "FAIL",
+    testStage: "FIRST_TEST" as LabTestStage,
+    retestRound: 1,
+    facility: "LAB_31" as LabFacilityCode,
+    failureCode: "",
+    actualValue: "",
+    cdResult: "PASS" as "PASS" | "FAIL" | "N/A",
+    pbResult: "PASS" as "PASS" | "FAIL" | "N/A",
+    slipResult: "PASS" as "PASS" | "FAIL" | "N/A",
+    bondingResult: "",
+    flexingResult: "",
+    finishedDate: todayYmd(),
+    attachmentName: "",
+    note: "",
+  });
+
+  // Cut quantities inline per WAITING_CUT row (Tân)
+  const [cutQtyMap, setCutQtyMap] = useState<Record<string, number>>({});
+
+  // Standalone creation form
   const [form, setForm] = useState({
     testDate: todayYmd(),
+    receivedDate: todayYmd(),
     facility: "LAB_31" as LabFacilityCode,
     testType: "PHYSICAL" as LabTestType,
     taskCategory: "STANDARD_TEST" as LabTaskCategory,
+    specTestType: "COLOR" as LabSpecTestType,
+    testStage: "FIRST_TEST" as LabTestStage,
+    retestRound: 1,
     brand: "MERRELL" as LabBrand,
+    developmentTeam: "TBS Merrell PD Team",
+    requestedLevel: "4 - Adult Casual",
+    pdName: "",
     materialName: "",
-    specDecision: "NEED_TEST" as "NEED_TEST" | "REUSE",
+    colorway: "",
+    vendor: "",
+    application: "Leather Upper",
+    materialType: "new color",
+    submissionNo: "",
+    season: "SS28",
+    outsoleCode: "",
+    moldCode: "",
+    soleType: "IP",
+    lotDate: "",
+    hardnessSpec: "",
+    reinforcement: "",
+    poNumber: "",
+    styleCode: "",
+    collectionName: "",
+    groupName: "",
+    rangeName: "",
+    waitingReleaseDate: "",
+    finishedDate: todayYmd(),
+    actualValue: "",
+    failureCode: "",
     cdResult: "PASS" as "PASS" | "FAIL",
     pbResult: "PASS" as "PASS" | "FAIL",
     slipResult: "PASS" as "PASS" | "FAIL",
+    bondingResult: "",
+    flexingResult: "",
+    wpFlexingResult: "",
+    washingResult: "",
+    centrifugeResult: "",
+    uvResult: "",
+    borrowSampleNote: "",
     resultOverride: "PASS" as "PASS" | "FAIL",
     skuCount: 1,
-    cutQty: 1,
-    testedByName: "Bùi Văn Hiệu",
+    cutQty: 2,
     attachmentName: "",
-    styleCode: "",
-    colorway: "STD",
-    poNumber: "",
-    samplesTested: 1,
-    samplesFailed: 0,
     conditionSummary: "",
   });
 
@@ -104,24 +240,21 @@ export default function LabPage() {
       .then((d) => {
         const u = d.user as SafeUser | null;
         setMe(u);
-        if (u?.taskScope) {
-          const cat = getCategoryForScope(u.taskScope);
+        const s = u?.taskScope;
+        if (s && SCOPE_META[s]) {
           setForm((prev) => ({
             ...prev,
-            taskCategory: cat,
-            facility:
-              u.taskScope === "LAB_LONG_PROP65"
-                ? "LAB_32"
-                : u.taskScope === "LAB_UYEN_31_SLIP" || u.taskScope === "LAB_HA_COMPOUND_34"
-                ? "LAB_31"
-                : "LAB_T2_TECH",
+            taskCategory: SCOPE_META[s].category,
+            brand: s === "LAB_HANG_CAT_SAUCONY" ? "CAT" : "MERRELL",
+            developmentTeam:
+              s === "LAB_HANG_CAT_SAUCONY" ? "62093 TBS CAT PD Team" : "TBS Merrell PD Team",
+            facility: s === "LAB_LONG_PROP65" ? "LAB_32" : "LAB_31",
             testType:
-              u.taskScope === "LAB_LONG_PROP65"
+              s === "LAB_LONG_PROP65"
                 ? "SAFETY"
-                : u.taskScope === "LAB_HA_COMPOUND_34"
+                : s === "LAB_HA_COMPOUND_34"
                 ? "BONDING"
                 : "PHYSICAL",
-            brand: u.taskScope === "LAB_HANG_CAT_SAUCONY" ? "CAT" : "MERRELL",
           }));
         }
       })
@@ -129,167 +262,684 @@ export default function LabPage() {
   }, []);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/lab?facility=${selectedFac}`);
+    const res = await fetch(`/api/lab?facility=${facFilter}`);
     if (res.ok) {
       const json = await res.json();
       setItems(json.items || []);
       setFacilities(json.facilities || []);
       setStaffKpis(json.staffKpis || []);
+      setQueues(
+        json.queues || { waitingCut: [], readyForTest: [], testing: [], pendingResult: [] }
+      );
       setPendingRetests(json.pendingRetests || []);
       setCanSeeAllLab(Boolean(json.canSeeAllLab));
     }
-  }, [selectedFac]);
+  }, [facFilter]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const openRetest = (rec: LabTestRecord) => {
-    setRetestTarget(rec);
-    setForm((prev) => ({
-      ...prev,
-      testDate: todayYmd(),
-      facility: rec.facility,
-      testType: rec.testType,
-      taskCategory: rec.taskCategory || getCategoryForScope(me?.taskScope),
-      brand: rec.brand || "MERRELL",
-      materialName: rec.materialName || "",
-      styleCode: rec.styleCode,
-      colorway: rec.colorway,
-      poNumber: rec.poNumber,
-      cdResult: "PASS",
-      pbResult: "PASS",
-      slipResult: "PASS",
-      resultOverride: "PASS",
-      samplesTested: rec.samplesTested,
-      samplesFailed: 0,
-      conditionSummary: `Retest lần ${(rec.retestRound || 1) + 1} cho phiếu ${rec.reportNo}`,
-    }));
-    setModalOpen(true);
+  const activeScope = useMemo(() => {
+    if (!me) return "LAB_MANAGER";
+    if (me.role === "QA_LAB" && me.taskScope) return me.taskScope;
+    if (me.role === "ADMIN" || me.role === "DIRECTOR" || me.role === "LAB_MANAGER") {
+      return adminScope;
+    }
+    return "LAB_MANAGER";
+  }, [me, adminScope]);
+
+  const meta = SCOPE_META[activeScope] || SCOPE_META.LAB_MANAGER;
+  const isReadOnly = me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
+  const isExec = me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
+  const canDoCut = me?.role === "ADMIN" || activeScope === "LAB_TAN_CUT";
+  const canDoExecute = me?.role === "ADMIN" || activeScope === "LAB_HIEU_SKU";
+  const canEnterResult =
+    me?.role === "ADMIN" ||
+    ["LAB_LONG_PROP65", "LAB_UYEN_31_SLIP", "LAB_HA_COMPOUND_34"].includes(activeScope);
+
+  const showNotice = (ok: boolean, msg: string) => {
+    setToast({ ok, msg });
+    setTimeout(() => setToast(null), 5000);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMsg("");
+  // Pipeline action helper
+  const triggerAction = async (
+    id: string,
+    action: "MARK_CUT" | "START_TEST" | "FINISH_TEST_PENDING_RESULT",
+    extra?: { cutQty?: number; note?: string }
+  ) => {
     const res = await fetch("/api/lab", {
-      method: "POST",
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action, ...extra }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      showNotice(false, json.error || "Không thể cập nhật trạng thái.");
+      return;
+    }
+    showNotice(true, json.item?.conditionSummary || "Đã cập nhật tiến độ quy trình LAB!");
+    load();
+  };
+
+  const openResultModal = (rec: LabTestRecord, forceRetest = false) => {
+    setResultTarget(rec);
+    const isRetest = forceRetest || rec.result === "FAIL";
+    setResForm({
+      result: "PASS",
+      testStage: isRetest ? "RETEST" : "FIRST_TEST",
+      retestRound: isRetest ? Math.max(2, (rec.retestRound || 1) + 1) : 1,
+      facility:
+        activeScope === "LAB_LONG_PROP65"
+          ? "LAB_32"
+          : activeScope === "LAB_UYEN_31_SLIP" || activeScope === "LAB_HA_COMPOUND_34"
+          ? "LAB_31"
+          : rec.facility,
+      failureCode: "",
+      actualValue: rec.actualValue || "",
+      cdResult: rec.cdResult || "PASS",
+      pbResult: rec.pbResult || "PASS",
+      slipResult: rec.slipResult || "PASS",
+      bondingResult: rec.bondingResult || "",
+      flexingResult: rec.flexingResult || "",
+      finishedDate: todayYmd(),
+      attachmentName: rec.attachmentName || "",
+      note: "",
+    });
+  };
+
+  const submitResultModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resultTarget) return;
+    if (resForm.result === "FAIL" && !resForm.failureCode) {
+      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi từ danh sách 35 mã chuẩn LAB.");
+      return;
+    }
+    const res = await fetch("/api/lab", {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        ...form,
-        parentTestId: retestTarget?.id || null,
-        styleCode: form.styleCode.trim() || `${form.brand}-MAT`,
-        poNumber: form.poNumber.trim() || "INTERNAL",
-        attachmentName: form.attachmentName.trim() || null,
-        specDecision: form.taskCategory === "SPEC_REVIEW" ? form.specDecision : null,
+        id: resultTarget.id,
+        action: "ENTER_RESULT",
+        ...resForm,
       }),
     });
     const json = await res.json();
     if (!res.ok) {
-      setMsg(json.error || "Không thể lưu báo cáo LAB.");
+      showNotice(false, json.error || "Không thể lưu kết quả.");
       return;
     }
-    setModalOpen(false);
-    setRetestTarget(null);
-    setMsg(`Đã lưu báo cáo ${json.item.reportNo} (${json.item.result}) — Tự động cộng KPI hằng ngày!`);
+    setResultTarget(null);
+    showNotice(true, `Đã nhập kết quả ${json.item.result} cho ${json.item.reportNo}!`);
     load();
   };
 
-  const scope = me?.taskScope;
-  const isDirector = me?.role === "DIRECTOR";
-  const isCut = form.taskCategory === "CUT_MATERIAL";
-  const isSpec = form.taskCategory === "SPEC_REVIEW";
-  const isProp65 = form.taskCategory === "PROP65_32";
-  const isSlip = form.taskCategory === "LAB31_SLIP";
-  const isSku = form.taskCategory === "TEST_EXECUTION";
-  const isCompound = form.taskCategory === "COMPOUND_34";
-  const templateKey = getTemplateKeyForScope(scope);
+  const openCreateModal = (parent?: LabTestRecord) => {
+    setRetestParent(parent || null);
+    if (parent) {
+      setForm((prev) => ({
+        ...prev,
+        testDate: todayYmd(),
+        facility: parent.facility,
+        testType: parent.testType,
+        taskCategory: parent.taskCategory || SCOPE_META[activeScope]?.category || "STANDARD_TEST",
+        testStage: "RETEST",
+        retestRound: (parent.retestRound || 1) + 1,
+        brand: parent.brand || "MERRELL",
+        materialName: parent.materialName || "",
+        colorway: parent.colorway || "",
+        vendor: parent.vendor || "",
+        outsoleCode: parent.outsoleCode || "",
+        moldCode: parent.moldCode || "",
+        styleCode: parent.styleCode,
+        poNumber: parent.poNumber,
+        submissionNo: parent.submissionNo || "",
+        resultOverride: "PASS",
+        failureCode: "",
+        actualValue: "",
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        taskCategory: SCOPE_META[activeScope]?.category || "STANDARD_TEST",
+        testStage: "FIRST_TEST",
+        retestRound: 1,
+        brand: activeScope === "LAB_HANG_CAT_SAUCONY" ? "CAT" : "MERRELL",
+        developmentTeam:
+          activeScope === "LAB_HANG_CAT_SAUCONY"
+            ? "62093 TBS CAT PD Team"
+            : "TBS Merrell PD Team",
+        facility: activeScope === "LAB_LONG_PROP65" ? "LAB_32" : "LAB_31",
+        specTestType: "COLOR",
+        materialType: "new color",
+        materialName: "",
+        styleCode: "",
+        colorway: "",
+        submissionNo: "",
+        actualValue: "",
+        failureCode: "",
+        conditionSummary: "",
+      }));
+    }
+    setModalOpen(true);
+  };
+
+  const handleSubmitCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      canEnterResult &&
+      activeScope !== "LAB_HIEU_SKU" &&
+      form.resultOverride === "FAIL" &&
+      !form.failureCode &&
+      !(activeScope === "LAB_LONG_PROP65" && (form.cdResult === "FAIL" || form.pbResult === "FAIL"))
+    ) {
+      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi LAB.");
+      return;
+    }
+
+    const payload = {
+      ...form,
+      parentTestId: retestParent?.id || null,
+      specDecision: form.specTestType === "REUSE" ? "REUSE" : "NEED_TEST",
+      styleCode: form.styleCode.trim() || form.submissionNo.trim() || "GENERAL",
+      colorway: form.colorway.trim() || "STD",
+      poNumber: form.poNumber.trim() || form.submissionNo.trim() || "N/A",
+      samplesTested:
+        activeScope === "LAB_TAN_CUT"
+          ? Math.max(1, form.cutQty)
+          : activeScope === "LAB_HIEU_SKU"
+          ? Math.max(1, form.skuCount)
+          : 1,
+      samplesFailed: form.resultOverride === "FAIL" ? 1 : 0,
+      testedByName: undefined,
+    };
+
+    const res = await fetch("/api/lab", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      showNotice(false, json.error || "Không thể lưu dữ liệu LAB.");
+      return;
+    }
+    setModalOpen(false);
+    setRetestParent(null);
+    showNotice(true, `Đã lưu phiếu ${json.item.reportNo} — ${json.item.conditionSummary}`);
+    load();
+  };
+
+  const myKpi = staffKpis.find((k) => k.userId === me?.id);
+
+  const stageBadge = (rec: LabTestRecord) => {
+    const st = rec.workflowStage || "COMPLETED";
+    if (st === "WAITING_CUT")
+      return "bg-amber-50 text-amber-800 ring-amber-200";
+    if (st === "READY_FOR_TEST")
+      return "bg-sky-50 text-sky-800 ring-sky-200";
+    if (st === "TESTING")
+      return "bg-indigo-50 text-indigo-800 ring-indigo-200";
+    if (st === "TESTED_PENDING_RESULT")
+      return "bg-purple-50 text-purple-800 ring-purple-200";
+    if (st === "FAIL_WAIT_RETEST")
+      return "bg-rose-50 text-rose-700 ring-rose-200";
+    return "bg-[#ecfdf5] text-[#065f46] ring-[#008744]/20";
+  };
 
   return (
     <div className="space-y-5">
+      {/* Header + Both Template & Live Report downloads */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display flex items-center gap-2 text-2xl font-bold text-[#0f172a]">
-            <FlaskConical className="h-6 w-6 text-[#008744]" />
-            {canSeeAllLab ? "Quản lý Hệ thống LAB Testing (4 Phòng LAB)" : "Không gian Làm việc LAB Cá nhân"}
+            <FlaskConical className="h-6 w-6 text-[#008744]" /> {meta.title}
           </h1>
-          <p className="text-sm text-[#475569]">
-            {scope ? TASK_SCOPE_LABELS[scope] : "Lab Mẫu 3.1 Testing · Lab Mẫu 3.2 Testing · Lab T2 Công nghệ · Lab T3–T4 Sản xuất"}
-          </p>
+          <p className="text-sm text-[#475569]">{meta.subtitle}</p>
         </div>
-
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/export/tracking-template?type=${templateKey}`}
-            className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-4 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
+            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=template`}
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
-            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải mẫu Excel Tracking
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking
           </a>
-          {!isDirector && (
+          <a
+            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=report`}
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 text-xs font-bold text-[#c2410c] hover:bg-orange-100"
+          >
+            <Download className="h-4 w-4 text-[#ea580c]" /> Tải Báo cáo thực tế
+          </a>
+          {!isReadOnly && (
             <button
-              onClick={() => {
-                setRetestTarget(null);
-                setModalOpen(true);
-              }}
-              className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white hover:bg-[#15803d]"
+              onClick={() => openCreateModal()}
+              className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#15803d]"
             >
-              <Plus className="h-4 w-4" /> Nhập Tracking hôm nay
+              <Plus className="h-4 w-4" /> {meta.ctaLabel}
             </button>
           )}
         </div>
       </div>
 
-      {msg && (
-        <div className="flex items-center gap-2 rounded-xl border border-[#008744]/25 bg-[#ecfdf5] px-4 py-2.5 text-xs font-semibold text-[#065f46]">
-          <CheckCircle2 className="h-4 w-4 text-[#008744]" /> {msg}
+      {toast && (
+        <div
+          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm font-semibold ${
+            toast.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
+          }`}
+        >
+          <span>{toast.msg}</span>
+          <button onClick={() => setToast(null)} className="text-xs underline">
+            Đóng
+          </button>
         </div>
       )}
 
-      {/* 4 Facility Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {facilities.map((f) => (
-          <button
-            key={f.facility}
-            onClick={() => setSelectedFac((cur) => (cur === f.facility ? "ALL" : f.facility))}
-            className={`rounded-2xl border p-4 text-left transition ${
-              selectedFac === f.facility
-                ? "border-[#008744] bg-[#ecfdf5] ring-2 ring-[#008744]/20"
-                : "border-[#e2e8f0] bg-white hover:border-[#008744]/40"
+      {/* Connected 4-Step Pipeline Flow Strip */}
+      <div className="grid gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          {
+            step: "Bước 1",
+            title: "Hải & Hằng (Spec)",
+            desc: "Test Color / Test Complete",
+            count: items.filter((t) => t.specTestType === "COLOR" || t.specTestType === "COMPLETE").length,
+            badge: "bg-emerald-50 text-emerald-700",
+            active: activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY",
+          },
+          {
+            step: "Bước 2",
+            title: "Tân (Cắt liệu)",
+            desc: "Chờ cắt theo YC Hải/Hằng",
+            count: queues.waitingCut.length,
+            badge: "bg-amber-50 text-amber-800",
+            active: activeScope === "LAB_TAN_CUT",
+          },
+          {
+            step: "Bước 3",
+            title: "Hiệu (Tiến hành test)",
+            desc: "Chờ test / Đang test (chưa KQ)",
+            count: queues.readyForTest.length + queues.testing.length,
+            badge: "bg-sky-50 text-sky-800",
+            active: activeScope === "LAB_HIEU_SKU",
+          },
+          {
+            step: "Bước 4",
+            title: "Long · Uyên · Hà (KQ)",
+            desc: "Chờ nhập PASS/FAIL · Retest",
+            count: queues.pendingResult.length,
+            badge: "bg-purple-50 text-purple-800",
+            active: ["LAB_LONG_PROP65", "LAB_UYEN_31_SLIP", "LAB_HA_COMPOUND_34"].includes(activeScope),
+          },
+        ].map((s, idx) => (
+          <div
+            key={s.step}
+            className={`relative flex items-center justify-between rounded-xl border p-3 ${
+              s.active ? "border-[#008744] bg-[#ecfdf5]/50 ring-1 ring-[#008744]/20" : "border-slate-200 bg-slate-50/50"
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0f172a]">{f.label}</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${f.fail === 0 ? "bg-[#ecfdf5] text-[#065f46]" : "bg-[#fef2f2] text-[#991b1b]"}`}>
-                {f.passRate}% PASS
+            <div>
+              <div className="text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                {s.step}
+              </div>
+              <div className="text-xs font-bold text-[#0f172a]">{s.title}</div>
+              <div className="text-[11px] text-slate-500">{s.desc}</div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${s.badge}`}>
+                {s.count}
               </span>
+              {idx < 3 && <ArrowRight className="hidden h-3.5 w-3.5 text-slate-300 xl:block" />}
             </div>
-            <div className="mt-2.5 flex items-baseline gap-3 text-xs text-[#475569]">
-              <span>Tổng: <b className="text-base text-[#0f172a]">{f.total}</b></span>
-              <span className="text-[#008744]">PASS: <b>{f.pass}</b></span>
-              <span className="text-[#dc2626]">FAIL: <b>{f.fail}</b></span>
-            </div>
-          </button>
+          </div>
         ))}
       </div>
 
-      {/* Pending Retest Queue */}
-      {pendingRetests.length > 0 && (
-        <div className="rounded-2xl border border-rose-200 bg-[#fef2f2]/80 p-4">
-          <div className="mb-2 flex items-center gap-2 text-xs font-extrabold text-[#991b1b] uppercase">
-            <RotateCcw className="h-4 w-4" /> Danh sách cần RETEST đến khi ĐẠT ({pendingRetests.length})
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {pendingRetests.map((r) => (
-              <div key={r.id} className="flex items-center gap-3 rounded-xl bg-white px-3.5 py-2 text-xs shadow-xs ring-1 ring-rose-200">
-                <div>
-                  <b className="text-[#0f172a]">{r.reportNo}</b> · {r.styleCode} ({r.brand || "LAB"})
-                  <div className="text-[10px] text-slate-500">Lần {r.retestRound || 1} FAIL — {r.conditionSummary}</div>
+      {/* Role switcher ONLY for Managers / PGĐ / Admin */}
+      {isExec && (
+        <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-2">
+          {Object.entries(SCOPE_META).map(([key, m]) => (
+            <button
+              key={key}
+              onClick={() => {
+                setAdminScope(key);
+                setSubTab("PRIMARY");
+              }}
+              className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                adminScope === key
+                  ? "bg-[#008744] text-white"
+                  : "text-[#475569] hover:bg-slate-100"
+              }`}
+            >
+              {key === "LAB_MANAGER"
+                ? "Tổng quan (TP LAB)"
+                : key === "LAB_HAI_MERRELL"
+                ? "1. Hải (Merrell)"
+                : key === "LAB_HANG_CAT_SAUCONY"
+                ? "1. Hằng (CAT/Saucony)"
+                : key === "LAB_TAN_CUT"
+                ? "2. Tân (Cắt liệu)"
+                : key === "LAB_HIEU_SKU"
+                ? "3. Hiệu (Tiến hành test)"
+                : key === "LAB_LONG_PROP65"
+                ? "4. Long (Prop 65 & 3.2)"
+                : key === "LAB_UYEN_31_SLIP"
+                ? "4. Uyên (3.1 & Slip)"
+                : "4. Hà (3.1/3.4/In Ép)"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Personal sub-tabs */}
+      {activeScope === "LAB_UYEN_31_SLIP" && (
+        <div className="flex gap-2">
+          <button
+            onClick={() => setSubTab("PRIMARY")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold ${
+              subTab === "PRIMARY" ? "bg-[#008744] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
+            }`}
+          >
+            Tổng hợp 3.1 Results
+          </button>
+          <button
+            onClick={() => setSubTab("SECONDARY")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold ${
+              subTab === "SECONDARY" ? "bg-[#008744] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
+            }`}
+          >
+            Slip Test (STD: ≥0.3 ≤1.25)
+          </button>
+        </div>
+      )}
+      {activeScope === "LAB_HA_COMPOUND_34" && (
+        <div className="flex flex-wrap gap-2">
+          {[
+            { k: "PRIMARY", l: "Compounds 3.1" },
+            { k: "SECONDARY", l: "Đế nhập kho 3.4" },
+            { k: "PRINT", l: "In / Ép (WTM31 · WTM401)" },
+          ].map((tb) => (
+            <button
+              key={tb.k}
+              onClick={() => setSubTab(tb.k as "PRIMARY" | "SECONDARY" | "PRINT")}
+              className={`rounded-xl px-4 py-2 text-xs font-bold ${
+                subTab === tb.k ? "bg-[#008744] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
+              }`}
+            >
+              {tb.l}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Executive / Manager Summary (Vũ / Tâm / Thành) */}
+      {canSeeAllLab && activeScope === "LAB_MANAGER" && (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">
+            {facilities.map((f) => (
+              <button
+                key={f.facility}
+                onClick={() => setFacFilter(facFilter === f.facility ? "ALL" : f.facility)}
+                className={`rounded-2xl border p-4 text-left transition ${
+                  facFilter === f.facility
+                    ? "border-[#008744] bg-[#ecfdf5] ring-2 ring-[#008744]/20"
+                    : "border-[#e2e8f0] bg-white hover:border-[#008744]/50"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-bold text-[#0f172a]">{f.label}</div>
+                  <span className="rounded-full bg-[#ecfdf5] px-2.5 py-0.5 text-[11px] font-bold text-[#065f46]">
+                    Pass {f.passRate}%
+                  </span>
                 </div>
-                {!isDirector && (r.createdBy === me?.id || me?.role === "ADMIN" || me?.role === "LAB_MANAGER") && (
+                <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600">
+                  <span>Tổng: <b className="text-slate-900">{f.total}</b></span>
+                  <span className="text-emerald-700">PASS: <b>{f.pass}</b></span>
+                  <span className="text-rose-700">FAIL: <b>{f.fail}</b></span>
+                  <span className="text-purple-700">Chờ xử lý/KQ: <b>{f.pending}</b></span>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <div className="border-b border-slate-100 px-5 py-3 text-sm font-bold text-[#0f172a]">
+              Bảng KPI Tự động Toàn Phòng LAB (7 Nhân sự — không nhập trùng)
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="bg-slate-50 font-bold text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5">Nhân sự</th>
+                    <th className="px-4 py-2.5">Phạm vi</th>
+                    <th className="px-4 py-2.5 text-right">Hôm nay</th>
+                    <th className="px-4 py-2.5 text-right">Tổng liên quan</th>
+                    <th className="px-4 py-2.5 text-right">Color / Complete / Reuse</th>
+                    <th className="px-4 py-2.5 text-right">Cắt / SKU</th>
+                    <th className="px-4 py-2.5 text-right">PASS / FAIL / Chờ KQ</th>
+                    <th className="px-4 py-2.5 text-right">Retest</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {staffKpis
+                    .filter((k) => k.taskScope !== "LAB_MANAGER")
+                    .map((k) => (
+                      <tr key={k.userId} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2.5 font-bold text-[#0f172a]">{k.fullName}</td>
+                        <td className="px-4 py-2.5 text-slate-500">{k.title}</td>
+                        <td className="px-4 py-2.5 text-right font-bold text-[#008744] tabular-nums">{k.todayRecords}</td>
+                        <td className="px-4 py-2.5 text-right font-bold tabular-nums">{k.totalRecords}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                          {k.colorCount} / {k.completeCount} / {k.reuseCount}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                          {k.totalCut} / {k.totalSku}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">
+                          <span className="font-bold text-emerald-700">{k.passCount}</span> /{" "}
+                          <span className="font-bold text-rose-700">{k.failCount}</span> /{" "}
+                          <span className="font-bold text-purple-700">{k.pendingCount}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-bold text-[#ea580c] tabular-nums">
+                          {k.retestCount}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Personal compact KPI card for QA_LAB */}
+      {!canSeeAllLab && myKpi && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500">Hôm nay</div>
+            <div className="mt-1 text-2xl font-extrabold text-[#008744] tabular-nums">{myKpi.todayRecords}</div>
+          </div>
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500">Tổng đã xử lý</div>
+            <div className="mt-1 text-2xl font-extrabold text-[#0f172a] tabular-nums">{myKpi.totalRecords}</div>
+          </div>
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500">
+              {activeScope === "LAB_TAN_CUT"
+                ? "Tổng SL cắt"
+                : activeScope === "LAB_HIEU_SKU"
+                ? "Tổng SKU đã test"
+                : "Test Color / Complete"}
+            </div>
+            <div className="mt-1 text-2xl font-extrabold text-[#0f172a] tabular-nums">
+              {activeScope === "LAB_TAN_CUT"
+                ? myKpi.totalCut
+                : activeScope === "LAB_HIEU_SKU"
+                ? myKpi.totalSku
+                : `${myKpi.colorCount} / ${myKpi.completeCount}`}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500">PASS / FAIL / Chờ KQ</div>
+            <div className="mt-1 text-lg font-extrabold tabular-nums">
+              <span className="text-emerald-700">{myKpi.passCount}</span> /{" "}
+              <span className="text-rose-700">{myKpi.failCount}</span> /{" "}
+              <span className="text-purple-700">{myKpi.pendingCount}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== QUEUE 1: WAITING_CUT (Tân + Managers) ==================== */}
+      {queues.waitingCut.length > 0 && (canDoCut || activeScope === "LAB_MANAGER") && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 shadow-xs">
+          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-amber-900 uppercase">
+            <Scissors className="h-4 w-4 text-amber-700" />
+            Hàng đợi chờ cắt liệu từ Hải &amp; Hằng ({queues.waitingCut.length})
+          </div>
+          <div className="space-y-2">
+            {queues.waitingCut.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-amber-200"
+              >
+                <div className="min-w-0 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#0f172a]">
+                    <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">
+                      {r.brand}
+                    </span>
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900">
+                      {r.specTestType ? LAB_SPEC_TEST_LABELS[r.specTestType] : r.materialType}
+                    </span>
+                    <span>{r.materialName || r.styleCode}</span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-600">
+                    Màu: <b>{r.colorway}</b> · NCC: {r.vendor || "—"} · ID: <b>{r.submissionNo || r.styleCode}</b> · Yêu cầu bởi: <b>{r.testerName}</b>
+                  </div>
+                </div>
+                {canDoCut && !isReadOnly && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      value={cutQtyMap[r.id] ?? 4}
+                      onChange={(e) =>
+                        setCutQtyMap((prev) => ({
+                          ...prev,
+                          [r.id]: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-xs font-bold"
+                      title="Số lượng liệu đã cắt"
+                    />
+                    <button
+                      onClick={() =>
+                        triggerAction(r.id, "MARK_CUT", { cutQty: cutQtyMap[r.id] ?? 4 })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-3 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+                    >
+                      <Send className="h-3.5 w-3.5" /> Đã cắt → Chuyển Hiệu test
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== QUEUE 2: READY_FOR_TEST & TESTING (Hiệu + Managers) ==================== */}
+      {(queues.readyForTest.length > 0 || queues.testing.length > 0) &&
+        (canDoExecute || activeScope === "LAB_MANAGER") && (
+          <div className="rounded-2xl border border-sky-300 bg-sky-50/70 p-4 shadow-xs">
+            <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-sky-900 uppercase">
+              <Play className="h-4 w-4 text-sky-700" />
+              Hàng đợi Hiệu tiến hành test — chưa nhập kết quả ({queues.readyForTest.length + queues.testing.length})
+            </div>
+            <div className="space-y-2">
+              {[...queues.testing, ...queues.readyForTest].map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-sky-200"
+                >
+                  <div className="min-w-0 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#0f172a]">
+                      <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">
+                        {r.brand}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          r.workflowStage === "TESTING"
+                            ? "bg-indigo-100 text-indigo-800"
+                            : "bg-sky-100 text-sky-800"
+                        }`}
+                      >
+                        {r.workflowStage === "TESTING" ? "Đang test" : "Chờ test"}
+                      </span>
+                      <span>{r.materialName || r.styleCode}</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-600">
+                      Stock/ID: <b>{r.styleCode}</b> · Màu: {r.colorway} · Đã cắt: <b>{r.cutQty || 1}</b> bởi {r.cutByName || "Tân"}
+                    </div>
+                  </div>
+                  {canDoExecute && !isReadOnly && (
+                    <div className="flex flex-wrap gap-2">
+                      {r.workflowStage === "READY_FOR_TEST" && (
+                        <button
+                          onClick={() => triggerAction(r.id, "START_TEST")}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          <Play className="h-3.5 w-3.5" /> Bắt đầu test
+                        </button>
+                      )}
+                      <button
+                        onClick={() => triggerAction(r.id, "FINISH_TEST_PENDING_RESULT")}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-3 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Đã test xong (Chờ nhập KQ)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+      {/* ==================== QUEUE 3: TESTED_PENDING_RESULT (Long / Uyên / Hà + Managers) ==================== */}
+      {queues.pendingResult.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
+        <div className="rounded-2xl border border-purple-300 bg-purple-50/70 p-4 shadow-xs">
+          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-purple-900 uppercase">
+            <FlaskConical className="h-4 w-4 text-purple-700" />
+            Hàng đợi Hiệu đã test xong — Chờ nhập kết quả PASS / FAIL ({queues.pendingResult.length})
+          </div>
+          <div className="space-y-2">
+            {queues.pendingResult.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-purple-200"
+              >
+                <div className="min-w-0 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#0f172a]">
+                    <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">
+                      {r.brand}
+                    </span>
+                    <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-900">
+                      {r.facility === "LAB_32" ? "Lab 3.2" : "Lab 3.1"}
+                    </span>
+                    <span>{r.materialName || r.styleCode}</span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-600">
+                    ID/Stock: <b>{r.submissionNo || r.styleCode}</b> · Màu: {r.colorway} · Người test: <b>{r.testedByName || "Bùi Văn Hiệu"}</b>
+                  </div>
+                </div>
+                {canEnterResult && !isReadOnly && (
                   <button
-                    onClick={() => openRetest(r)}
-                    className="rounded-lg bg-[#ea580c] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#c2410c]"
+                    onClick={() => openResultModal(r, false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#c2410c]"
                   >
-                    Retest ngay
+                    Nhập kết quả PASS / FAIL
                   </button>
                 )}
               </div>
@@ -298,105 +948,129 @@ export default function LabPage() {
         </div>
       )}
 
-      {/* Daily LAB Staff KPI Summary (auto-counted with cross-credit for Hiệu!) */}
-      <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
-        <h2 className="font-display mb-3 flex items-center gap-2 text-sm font-bold text-[#0f172a]">
-          <Users className="h-4 w-4 text-[#008744]" /> KPI Công việc Hàng ngày — Phòng LAB (Tự động cộng liên phòng)
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left text-xs">
-            <thead className="bg-[#f8fafc] font-bold text-[#475569]">
-              <tr>
-                <th className="px-3 py-2">Nhân sự</th>
-                <th className="px-3 py-2">Phạm vi công việc</th>
-                <th className="px-3 py-2 text-right">Hôm nay</th>
-                <th className="px-3 py-2 text-right">Tổng phiếu</th>
-                <th className="px-3 py-2 text-right">SL cắt / SKU</th>
-                <th className="px-3 py-2 text-right">Spec (Test/Dùng lại)</th>
-                <th className="px-3 py-2 text-right">PASS / FAIL / Retest</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {staffKpis.map((k) => (
-                <tr key={k.userId}>
-                  <td className="px-3 py-2 font-bold text-[#0f172a]">{k.fullName}</td>
-                  <td className="px-3 py-2 text-[#475569]">{k.title}</td>
-                  <td className="px-3 py-2 text-right font-extrabold text-[#008744] tabular-nums">{k.todayRecords}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{k.totalRecords}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {k.totalCut > 0 ? `${k.totalCut} liệu` : k.totalSku > 0 ? `${k.totalSku} SKU` : "—"}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {k.needTestCount + k.reuseCount > 0 ? `${k.needTestCount} / ${k.reuseCount}` : "—"}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    <span className="text-[#008744] font-bold">{k.passCount}</span> /{" "}
-                    <span className="text-[#dc2626] font-bold">{k.failCount}</span> /{" "}
-                    <span className="text-[#ea580c] font-bold">{k.retestCount}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* ==================== QUEUE 4: FAIL WAITING RETEST ==================== */}
+      {pendingRetests.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
+        <div className="rounded-2xl border border-rose-300 bg-rose-50/80 p-4">
+          <div className="mb-2 text-xs font-extrabold text-rose-900 uppercase">
+            Cần Retest đến khi Đạt ({pendingRetests.length})
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {pendingRetests.slice(0, 6).map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-xs ring-1 ring-rose-200"
+              >
+                <div>
+                  <div className="font-bold text-slate-900">
+                    {r.styleCode} · {r.failureCode || "FAIL"} (Lần {r.retestRound || 1})
+                  </div>
+                  <div className="text-[11px] text-slate-600">{r.conditionSummary}</div>
+                </div>
+                {canEnterResult && !isReadOnly && (
+                  <button
+                    onClick={() => openResultModal(r, true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retest lần {(r.retestRound || 1) + 1}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Records Table */}
+      {/* Main Records Table */}
       <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[960px] text-left text-xs">
-            <thead className="bg-[#f8fafc] font-bold text-[#475569] uppercase">
+            <thead className="bg-slate-50 font-bold tracking-wide text-slate-600 uppercase">
               <tr>
-                <th className="px-4 py-3">Mã BC / Lần</th>
-                <th className="px-4 py-3">Ngày</th>
-                <th className="px-4 py-3">Phòng LAB / Hãng</th>
-                <th className="px-4 py-3">Mã giày / Vật tư</th>
-                <th className="px-4 py-3">Kết quả &amp; Chi tiết</th>
-                <th className="px-4 py-3 text-center">Kết luận</th>
-                <th className="px-4 py-3">Người thực hiện</th>
-                <th className="px-4 py-3 text-center">Thao tác</th>
+                <th className="px-4 py-3">Số phiếu / Ngày</th>
+                <th className="px-4 py-3">Trạng thái luồng</th>
+                <th className="px-4 py-3">Hãng / Loại test</th>
+                <th className="px-4 py-3">Stock / ID / Material</th>
+                <th className="px-4 py-3">Nhân sự chuỗi</th>
+                <th className="px-4 py-3">Lần test / Chi tiết KQ</th>
+                <th className="px-4 py-3 text-center">Kết quả</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((t) => (
-                <tr key={t.id} className="hover:bg-slate-50/70">
+                <tr key={t.id} className="align-top hover:bg-slate-50/70">
                   <td className="px-4 py-3">
-                    <b className="text-[#0f172a]">{t.reportNo}</b>
-                    {(t.retestRound || 1) > 1 && (
-                      <div className="text-[10px] font-bold text-[#ea580c]">Retest lần {t.retestRound}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">{formatDateVi(t.testDate)}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-[#008744]">{LAB_FACILITY_LABELS[t.facility]}</div>
-                    <div className="text-[10px] font-bold text-[#475569]">{t.brand || "TBS"} · {LAB_TEST_TYPE_LABELS[t.testType]}</div>
+                    <div className="font-bold text-slate-900">{t.reportNo}</div>
+                    <div className="text-[11px] text-slate-500">{formatDateVi(t.testDate)}</div>
                   </td>
                   <td className="px-4 py-3">
-                    <b>{t.styleCode}</b>
-                    {t.materialName && <div className="text-[11px] text-[#475569]">{t.materialName}</div>}
-                    {t.attachmentName && <div className="text-[10px] font-semibold text-blue-700">📎 {t.attachmentName}</div>}
-                  </td>
-                  <td className="max-w-xs px-4 py-3">
-                    {t.conditionSummary}
-                    {t.testedByName && (
-                      <div className="text-[10px] font-semibold text-[#065f46]">Người test SKU: {t.testedByName}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${t.result === "PASS" ? "bg-[#ecfdf5] text-[#065f46]" : "bg-[#fef2f2] text-[#991b1b]"}`}>
-                      {t.specDecision === "REUSE" ? "DÙNG LẠI" : t.result}
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${stageBadge(t)}`}>
+                      {LAB_WORKFLOW_LABELS[t.workflowStage || "COMPLETED"]}
                     </span>
+                    <div className="mt-1 text-[10px] text-slate-500">
+                      {t.facility === "LAB_32" ? "Lab Mẫu 3.2" : "Lab Mẫu 3.1"}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 font-medium text-[#475569]">{t.testerName}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-bold text-[#008744]">{t.brand || "TBS"}</div>
+                    <div className="text-[11px] text-slate-600">
+                      {t.specTestType ? LAB_SPEC_TEST_LABELS[t.specTestType].split(" (")[0] : t.testType}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-bold text-slate-900">{t.styleCode}</div>
+                    <div className="text-[11px] text-slate-600">{t.materialName || t.poNumber}</div>
+                    {t.colorway && t.colorway !== "STD" && (
+                      <div className="text-[10px] text-slate-400">Màu: {t.colorway}</div>
+                    )}
+                    {t.attachmentName && (
+                      <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-blue-700">
+                        <Paperclip className="h-3 w-3" /> {t.attachmentName}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-[11px] text-slate-600">
+                    <div>Lập: <b className="text-slate-800">{t.testerName}</b></div>
+                    {t.cutByName && <div>Cắt: <b>{t.cutByName}</b> ({t.cutQty || 0})</div>}
+                    {t.testedByName && <div>Test: <b>{t.testedByName}</b></div>}
+                    {t.resultByName && <div>KQ: <b>{t.resultByName}</b></div>}
+                  </td>
+                  <td className="max-w-xs px-4 py-3 text-[11px] text-slate-700">
+                    <div className="mb-0.5 flex flex-wrap items-center gap-1">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                        {t.testStage === "RETEST" || (t.retestRound || 1) > 1
+                          ? `Retest lần ${t.retestRound || 2}`
+                          : "Test lần đầu"}
+                      </span>
+                      {t.failureCode && (
+                        <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                          {t.failureCode}
+                        </span>
+                      )}
+                      {t.cdResult && t.cdResult !== "N/A" && (
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                          Cd:{t.cdResult} · Pb:{t.pbResult}
+                        </span>
+                      )}
+                    </div>
+                    <div>{t.conditionSummary}</div>
+                    {t.actualValue && (
+                      <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                        Đo thực tế: {t.actualValue}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-center">
-                    {t.result === "FAIL" && !t.isFinalPass && !isDirector && (t.createdBy === me?.id || me?.role === "ADMIN" || me?.role === "LAB_MANAGER") ? (
-                      <button
-                        onClick={() => openRetest(t)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#ea580c] px-2.5 py-1 text-[10px] font-bold text-white"
-                      >
-                        <RotateCcw className="h-3 w-3" /> Retest
-                      </button>
-                    ) : "—"}
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 ${
+                        t.result === "PASS"
+                          ? "bg-[#ecfdf5] text-[#065f46] ring-[#008744]/25"
+                          : t.result === "FAIL"
+                          ? "bg-rose-50 text-rose-700 ring-rose-200"
+                          : "bg-purple-50 text-purple-800 ring-purple-200"
+                      }`}
+                    >
+                      {t.result === "PENDING" ? "CHỜ KQ" : t.result}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -405,138 +1079,581 @@ export default function LabPage() {
         </div>
       </div>
 
+      {/* ==================== MODAL: ENTER RESULT (LONG / UYÊN / HÀ) ==================== */}
+      {resultTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={submitResultModal}
+            className="w-full max-w-xl space-y-3.5 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#0f172a]">
+                  Nhập kết quả LAB — {resultTarget.reportNo}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {resultTarget.brand} · {resultTarget.materialName || resultTarget.styleCode} · Test bởi: {resultTarget.testedByName || "Bùi Văn Hiệu"}
+                </p>
+              </div>
+              <button type="button" onClick={() => setResultTarget(null)}>
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Loại test</label>
+                <select
+                  value={resForm.testStage}
+                  onChange={(e) => {
+                    const st = e.target.value as LabTestStage;
+                    setResForm((p) => ({
+                      ...p,
+                      testStage: st,
+                      retestRound: st === "RETEST" ? Math.max(2, p.retestRound) : 1,
+                    }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="FIRST_TEST">Test lần đầu</option>
+                  <option value="RETEST">Retest</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Lần thứ mấy</label>
+                <input
+                  type="number"
+                  min={resForm.testStage === "RETEST" ? 2 : 1}
+                  max={20}
+                  value={resForm.retestRound}
+                  onChange={(e) =>
+                    setResForm((p) => ({ ...p, retestRound: Math.max(1, Number(e.target.value) || 1) }))
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Kết quả</label>
+                <select
+                  value={resForm.result}
+                  onChange={(e) => setResForm((p) => ({ ...p, result: e.target.value as "PASS" | "FAIL" }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-extrabold"
+                >
+                  <option value="PASS">PASS (Đạt)</option>
+                  <option value="FAIL">FAIL (Không đạt)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Phòng LAB</label>
+                <select
+                  value={resForm.facility}
+                  onChange={(e) => setResForm((p) => ({ ...p, facility: e.target.value as LabFacilityCode }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="LAB_31">Lab Mẫu 3.1 Testing</option>
+                  <option value="LAB_32">Lab Mẫu 3.2 Testing</option>
+                </select>
+              </div>
+
+              {activeScope === "LAB_LONG_PROP65" && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600">Prop 65 — Cd</label>
+                    <select
+                      value={resForm.cdResult}
+                      onChange={(e) => setResForm((p) => ({ ...p, cdResult: e.target.value as "PASS" | "FAIL" | "N/A" }))}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="PASS">PASS</option>
+                      <option value="FAIL">FAIL</option>
+                      <option value="N/A">N/A</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600">Prop 65 — Pb</label>
+                    <select
+                      value={resForm.pbResult}
+                      onChange={(e) => setResForm((p) => ({ ...p, pbResult: e.target.value as "PASS" | "FAIL" | "N/A" }))}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="PASS">PASS</option>
+                      <option value="FAIL">FAIL</option>
+                      <option value="N/A">N/A</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {activeScope === "LAB_UYEN_31_SLIP" && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600">Slip Test (≥0.3 ≤1.25)</label>
+                  <select
+                    value={resForm.slipResult}
+                    onChange={(e) => setResForm((p) => ({ ...p, slipResult: e.target.value as "PASS" | "FAIL" | "N/A" }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="PASS">PASS</option>
+                    <option value="FAIL">FAIL</option>
+                    <option value="N/A">N/A</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Ngày hoàn thành</label>
+                <input
+                  type="date"
+                  value={resForm.finishedDate}
+                  onChange={(e) => setResForm((p) => ({ ...p, finishedDate: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            {resForm.result === "FAIL" && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-rose-700">
+                  Mã lỗi LAB (bắt buộc khi FAIL — 35 mã chuẩn Excel)
+                </label>
+                <select
+                  required
+                  value={resForm.failureCode}
+                  onChange={(e) => setResForm((p) => ({ ...p, failureCode: e.target.value }))}
+                  className="w-full rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="">-- Chọn mã lỗi WTM / ST / WH --</option>
+                  {LAB_FAILURE_CODES.map((fc) => (
+                    <option key={fc.code} value={`${fc.code}: ${fc.name}`}>
+                      {fc.code} — {fc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <input
+              placeholder="Số thực tế đo được (VD: WTM30 L:4.4 W:3.5 / STD:4.5 hoặc 0.98/0.5/0.74/0.34)"
+              value={resForm.actualValue}
+              onChange={(e) => setResForm((p) => ({ ...p, actualValue: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+            <input
+              placeholder="Ghi chú thêm (nếu có)"
+              value={resForm.note}
+              onChange={(e) => setResForm((p) => ({ ...p, note: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResultTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#008744] px-5 py-2 text-xs font-bold text-white"
+              >
+                Lưu kết quả
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CREATE NEW RECORD (ROLE-TAILORED) ==================== */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <form onSubmit={handleCreate} className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-6 shadow-2xl">
+          <form
+            onSubmit={handleSubmitCreate}
+            className="max-h-[90vh] w-full max-w-xl space-y-3.5 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+          >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold">
-                {retestTarget ? `Retest lần ${(retestTarget.retestRound || 1) + 1} (${retestTarget.reportNo})` : "Nhập Tracking LAB cá nhân"}
+                {retestParent ? `Retest lần ${(retestParent.retestRound || 1) + 1}` : meta.ctaLabel}
               </h3>
-              <button type="button" onClick={() => setModalOpen(false)}><X className="h-5 w-5 text-slate-400" /></button>
+              <button type="button" onClick={() => setModalOpen(false)}>
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input type="date" required value={form.testDate} onChange={(e) => setForm({ ...form, testDate: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-              <select
-                value={form.brand}
-                onChange={(e) => setForm({ ...form, brand: e.target.value as LabBrand })}
-                disabled={scope === "LAB_HAI_MERRELL"}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold disabled:bg-slate-50"
-              >
-                {scope === "LAB_HANG_CAT_SAUCONY" ? (
-                  <>
-                    <option value="CAT">CAT</option>
-                    <option value="SAUCONY">Saucony</option>
-                  </>
-                ) : (
-                  Object.entries(LAB_BRAND_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)
-                )}
-              </select>
 
-              <input
-                required={isCut || isSpec || isSku}
-                placeholder="Vật tư (Da / PU / Mesh / Chỉ / Đế...)"
-                value={form.materialName}
-                onChange={(e) => setForm({ ...form, materialName: e.target.value })}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <input
-                placeholder="Mã giày / SKU (tùy chọn với cắt liệu)"
-                value={form.styleCode}
-                onChange={(e) => setForm({ ...form, styleCode: e.target.value })}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase"
-              />
-
-              {isCut && (
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">Số lượng liệu đã cắt hôm nay</label>
-                  <input type="number" min={1} value={form.cutQty} onChange={(e) => setForm({ ...form, cutQty: Number(e.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold" />
+            {/* 1. HẢI & HẰNG: Spec kinh doanh (Test Color / Test Complete / Dùng lại) */}
+            {(activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY") && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { k: "COLOR", label: "Test Color", desc: "Liệu nhắc lại khác màu" },
+                      { k: "COMPLETE", label: "Test Complete", desc: "Liệu mới hoàn toàn" },
+                      { k: "REUSE", label: "Dùng lại", desc: "Đã có ID / Share" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      type="button"
+                      key={opt.k}
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          specTestType: opt.k,
+                          materialType:
+                            opt.k === "COLOR" ? "new color" : opt.k === "COMPLETE" ? "new material" : "existing",
+                        }))
+                      }
+                      className={`rounded-xl border p-2.5 text-left transition ${
+                        form.specTestType === opt.k
+                          ? "border-[#008744] bg-[#ecfdf5] ring-1 ring-[#008744]"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold text-[#0f172a]">{opt.label}</div>
+                      <div className="text-[10px] text-slate-500">{opt.desc}</div>
+                    </button>
+                  ))}
                 </div>
-              )}
-
-              {isSku && (
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">Số SKU đã test hôm nay</label>
-                  <input type="number" min={1} value={form.skuCount} onChange={(e) => setForm({ ...form, skuCount: Number(e.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold" />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <select
+                    value={form.brand}
+                    onChange={(e) => setForm({ ...form, brand: e.target.value as LabBrand })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                  >
+                    {activeScope === "LAB_HAI_MERRELL" ? (
+                      <option value="MERRELL">Merrell</option>
+                    ) : (
+                      <>
+                        <option value="CAT">CAT</option>
+                        <option value="SAUCONY">Saucony</option>
+                      </>
+                    )}
+                  </select>
+                  <input
+                    placeholder="Development Team (VD: 62093 TBS CAT PD Team)"
+                    value={form.developmentTeam}
+                    onChange={(e) => setForm({ ...form, developmentTeam: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="Material Name"
+                    value={form.materialName}
+                    onChange={(e) => setForm({ ...form, materialName: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="Color (VD: BIRCH 13-0905TPG)"
+                    value={form.colorway}
+                    onChange={(e) => setForm({ ...form, colorway: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Vendor / Supplier"
+                    value={form.vendor}
+                    onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Submission No. / ID"
+                    value={form.submissionNo}
+                    onChange={(e) => setForm({ ...form, submissionNo: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Application (Leather Upper, Mesh, Lace...)"
+                    value={form.application}
+                    onChange={(e) => setForm({ ...form, application: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Requested Level (VD: 4 - Adult Casual)"
+                    value={form.requestedLevel}
+                    onChange={(e) => setForm({ ...form, requestedLevel: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Mã Stock / Pattern"
+                    value={form.styleCode}
+                    onChange={(e) => setForm({ ...form, styleCode: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase"
+                  />
+                  <input
+                    placeholder="Season (VD: SS28)"
+                    value={form.season}
+                    onChange={(e) => setForm({ ...form, season: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase"
+                  />
                 </div>
-              )}
-
-              {isSpec && (
-                <select value={form.specDecision} onChange={(e) => setForm({ ...form, specDecision: e.target.value as "NEED_TEST" | "REUSE" })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold">
-                  <option value="NEED_TEST">Cần Test mới</option>
-                  <option value="REUSE">Đã Test — Dùng lại (REUSE)</option>
-                </select>
-              )}
-
-              {isProp65 && (
-                <>
-                  <select value={form.cdResult} onChange={(e) => setForm({ ...form, cdResult: e.target.value as "PASS" | "FAIL" })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold">
-                    <option value="PASS">Cd (Cadmium): PASS</option>
-                    <option value="FAIL">Cd (Cadmium): FAIL (Cần Retest)</option>
-                  </select>
-                  <select value={form.pbResult} onChange={(e) => setForm({ ...form, pbResult: e.target.value as "PASS" | "FAIL" })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold">
-                    <option value="PASS">Pb (Lead): PASS</option>
-                    <option value="FAIL">Pb (Lead): FAIL (Cần Retest)</option>
-                  </select>
-                </>
-              )}
-
-              {isSlip && (
-                <select value={form.slipResult} onChange={(e) => setForm({ ...form, slipResult: e.target.value as "PASS" | "FAIL" })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold">
-                  <option value="PASS">3.1 &amp; Slip Test: PASS</option>
-                  <option value="FAIL">3.1 &amp; Slip Test: FAIL (Cần Retest)</option>
-                </select>
-              )}
-
-              {isCompound && (
-                <>
-                  <select value={form.facility} onChange={(e) => setForm({ ...form, facility: e.target.value as LabFacilityCode })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold">
-                    <option value="LAB_31">Compounds 3.1</option>
-                    <option value="LAB_T34_PROD">Đế nhập kho 3.4</option>
-                  </select>
-                  <select value={form.resultOverride} onChange={(e) => setForm({ ...form, resultOverride: e.target.value as "PASS" | "FAIL" })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold">
-                    <option value="PASS">Kết quả: PASS</option>
-                    <option value="FAIL">Kết quả: FAIL (Cần Retest)</option>
-                  </select>
-                  <input placeholder="Tên file báo cáo / biên bản đính kèm" value={form.attachmentName} onChange={(e) => setForm({ ...form, attachmentName: e.target.value })} className="sm:col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-                </>
-              )}
-
-              {(isProp65 || isSlip || isCompound) && (
                 <input
-                  placeholder="Người test mẫu (Tự cộng KPI cho anh Hiệu)"
-                  value={form.testedByName}
-                  onChange={(e) => setForm({ ...form, testedByName: e.target.value })}
-                  className="sm:col-span-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5]/40 px-3 py-2 text-sm font-semibold"
+                  placeholder="Comment (VD: Additional Color for 21004821...)"
+                  value={form.conditionSummary}
+                  onChange={(e) => setForm({ ...form, conditionSummary: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 />
+              </div>
+            )}
+
+            {/* 2. TÂN: Ad-hoc cutting */}
+            {activeScope === "LAB_TAN_CUT" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <select
+                  value={form.brand}
+                  onChange={(e) => setForm({ ...form, brand: e.target.value as LabBrand })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  {(Object.entries(LAB_BRAND_LABELS) as Array<[LabBrand, string]>).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  placeholder="SL liệu đã cắt"
+                  value={form.cutQty}
+                  onChange={(e) => setForm({ ...form, cutQty: Number(e.target.value) })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                />
+                <input
+                  required
+                  placeholder="Tên vật tư (VD: Chỉ M40 / Bông gai / Suede)"
+                  value={form.materialName}
+                  onChange={(e) => setForm({ ...form, materialName: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+                <input
+                  placeholder="Màu sắc"
+                  value={form.colorway}
+                  onChange={(e) => setForm({ ...form, colorway: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+            )}
+
+            {/* 3. HIỆU: Ultra-minimal SKU test (NO pass/fail!) */}
+            {activeScope === "LAB_HIEU_SKU" && (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
+                  Lưu ý: Anh Hiệu chỉ cập nhật tiến hành test &amp; số SKU — <b>chưa có kết quả PASS/FAIL</b> (Long/Uyên/Hà sẽ nhập sau).
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="date"
+                    value={form.testDate}
+                    onChange={(e) => setForm({ ...form, testDate: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={form.brand}
+                    onChange={(e) => setForm({ ...form, brand: e.target.value as LabBrand })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="CAT">CAT</option>
+                    <option value="MERRELL">Merrell</option>
+                    <option value="SAUCONY">Saucony</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    placeholder="Số SKU test hôm nay"
+                    value={form.skuCount}
+                    onChange={(e) => setForm({ ...form, skuCount: Number(e.target.value) })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                  />
+                  <input
+                    required
+                    placeholder="Material"
+                    value={form.materialName}
+                    onChange={(e) => setForm({ ...form, materialName: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 4. LONG (Prop 65 Cd/Pb & 3.2), UYÊN (3.1/Slip), HÀ (Compounds 3.1 / Đế 3.4 / In Ép) */}
+            {(canEnterResult || activeScope === "LAB_MANAGER") &&
+              activeScope !== "LAB_HIEU_SKU" &&
+              activeScope !== "LAB_TAN_CUT" &&
+              activeScope !== "LAB_HAI_MERRELL" &&
+              activeScope !== "LAB_HANG_CAT_SAUCONY" && (
+                <div className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <select
+                      value={form.testStage}
+                      onChange={(e) => {
+                        const st = e.target.value as LabTestStage;
+                        setForm((p) => ({
+                          ...p,
+                          testStage: st,
+                          retestRound: st === "RETEST" ? Math.max(2, p.retestRound) : 1,
+                        }));
+                      }}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="FIRST_TEST">Loại: Test lần đầu</option>
+                      <option value="RETEST">Loại: Retest</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={form.testStage === "RETEST" ? 2 : 1}
+                      max={20}
+                      placeholder="Lần thứ mấy"
+                      value={form.retestRound}
+                      onChange={(e) => setForm({ ...form, retestRound: Math.max(1, Number(e.target.value) || 1) })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                    />
+                    <input
+                      required
+                      placeholder="Stock / LAB ID"
+                      value={form.styleCode}
+                      onChange={(e) => setForm({ ...form, styleCode: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase"
+                    />
+                    <input
+                      placeholder="Pattern / Material"
+                      value={form.materialName}
+                      onChange={(e) => setForm({ ...form, materialName: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    />
+                    <input
+                      placeholder="Color"
+                      value={form.colorway}
+                      onChange={(e) => setForm({ ...form, colorway: e.target.value })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    />
+                    <select
+                      value={form.resultOverride}
+                      onChange={(e) => setForm({ ...form, resultOverride: e.target.value as "PASS" | "FAIL" })}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-extrabold"
+                    >
+                      <option value="PASS">Kết quả: PASS</option>
+                      <option value="FAIL">Kết quả: FAIL</option>
+                    </select>
+
+                    {activeScope === "LAB_LONG_PROP65" && (
+                      <>
+                        <select
+                          value={form.cdResult}
+                          onChange={(e) => setForm({ ...form, cdResult: e.target.value as "PASS" | "FAIL" })}
+                          className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold"
+                        >
+                          <option value="PASS">Prop 65 — Cd: PASS</option>
+                          <option value="FAIL">Prop 65 — Cd: FAIL</option>
+                        </select>
+                        <select
+                          value={form.pbResult}
+                          onChange={(e) => setForm({ ...form, pbResult: e.target.value as "PASS" | "FAIL" })}
+                          className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold"
+                        >
+                          <option value="PASS">Prop 65 — Pb: PASS</option>
+                          <option value="FAIL">Prop 65 — Pb: FAIL</option>
+                        </select>
+                        <input
+                          placeholder="SUB#"
+                          value={form.submissionNo}
+                          onChange={(e) => setForm({ ...form, submissionNo: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          placeholder="Collection Name"
+                          value={form.collectionName}
+                          onChange={(e) => setForm({ ...form, collectionName: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                      </>
+                    )}
+
+                    {activeScope === "LAB_UYEN_31_SLIP" && (
+                      <>
+                        <select
+                          value={form.slipResult}
+                          onChange={(e) => setForm({ ...form, slipResult: e.target.value as "PASS" | "FAIL" })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                        >
+                          <option value="PASS">Slip Test: PASS</option>
+                          <option value="FAIL">Slip Test: FAIL</option>
+                        </select>
+                        <input
+                          placeholder="Outsole Code (VD: MR-1854)"
+                          value={form.outsoleCode}
+                          onChange={(e) => setForm({ ...form, outsoleCode: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                      </>
+                    )}
+
+                    {activeScope === "LAB_HA_COMPOUND_34" && (
+                      <>
+                        <input
+                          placeholder="Mã khuôn đế (VD: MRS-1879)"
+                          value={form.moldCode}
+                          onChange={(e) => setForm({ ...form, moldCode: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          placeholder="Loại (IP / RB / Compound / Print)"
+                          value={form.soleType}
+                          onChange={(e) => setForm({ ...form, soleType: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          placeholder="PO / Số Lab"
+                          value={form.poNumber}
+                          onChange={(e) => setForm({ ...form, poNumber: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          placeholder="Tên file báo cáo đính kèm"
+                          value={form.attachmentName}
+                          onChange={(e) => setForm({ ...form, attachmentName: e.target.value })}
+                          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                      </>
+                    )}
+                  </div>
+
+                  {(form.resultOverride === "FAIL" ||
+                    form.cdResult === "FAIL" ||
+                    form.pbResult === "FAIL" ||
+                    form.slipResult === "FAIL") && (
+                    <select
+                      value={form.failureCode}
+                      onChange={(e) => setForm({ ...form, failureCode: e.target.value })}
+                      className="w-full rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="">-- Chọn mã lỗi (35 mã WTM / ST / WH) --</option>
+                      {LAB_FAILURE_CODES.map((fc) => (
+                        <option key={fc.code} value={`${fc.code}: ${fc.name}`}>
+                          {fc.code} — {fc.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <input
+                    placeholder="Số thực tế đo được / ghi chú chi tiết"
+                    value={form.actualValue}
+                    onChange={(e) => setForm({ ...form, actualValue: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
               )}
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-semibold text-slate-500">Chọn nhanh mã lỗi LAB chuẩn (WTM / ST / WH — 35 mã)</label>
-              <select
-                value=""
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (!v) return;
-                  setForm((prev) => ({
-                    ...prev,
-                    conditionSummary: prev.conditionSummary ? `${prev.conditionSummary}; ${v}` : v,
-                  }));
-                }}
-                className="w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2 text-xs font-medium"
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold"
               >
-                <option value="">-- Chọn mã lỗi để chèn nhanh vào mô tả --</option>
-                {LAB_FAILURE_CODES.map((c) => (
-                  <option key={c.code} value={`${c.code}: ${c.name}`}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <textarea rows={2} placeholder="Ghi chú nhanh / Giá trị đo thực tế (VD: WTM30 L:3.2 STD:4.5)..." value={form.conditionSummary} onChange={(e) => setForm({ ...form, conditionSummary: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setModalOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Hủy</button>
-              <button type="submit" className="rounded-xl bg-[#008744] px-5 py-2 text-xs font-bold text-white">
-                {retestTarget ? "Lưu kết quả Retest" : "Lưu Tracking"}
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#008744] px-5 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+              >
+                Lưu &amp; chuyển tiếp
               </button>
             </div>
           </form>

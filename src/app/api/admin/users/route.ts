@@ -11,6 +11,7 @@ import {
   toSafeUser,
 } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import { computeUserKpiStats } from "@/lib/server/kpi";
 import type { UserRole } from "@/types/qms";
 
 export async function GET() {
@@ -19,33 +20,10 @@ export async function GET() {
   if (!isExecutive(session)) return NextResponse.json({ error: "Không đủ quyền truy cập." }, { status: 403 });
 
   const state = readStore();
-  const usersWithStats = state.users.map((u) => {
-    const qcList = state.qcInspections.filter((q) => !q.isDeleted && q.createdBy === u.id);
-    const cfaList = state.cfaInspections.filter((c) => !c.isDeleted && c.createdBy === u.id);
-    const labList = state.labTests.filter((l) => l.createdBy === u.id);
-    const capList = state.capItems.filter((c) => c.createdBy === u.id);
-    const totalChecked = qcList.reduce((s, q) => s + q.checkedQty, 0);
-    const totalDefects = qcList.reduce((s, q) => s + q.totalDefects, 0);
-    const suspiciousEdits = qcList.filter((q) => q.isSuspiciousEdit).length;
-    const totalEdits = qcList.reduce((s, q) => s + q.editHistory.length, 0);
-    return {
-      ...toSafeUser(u),
-      stats: {
-        qcTickets: qcList.length,
-        cfaTickets: cfaList.length,
-        labReports: labList.length,
-        capReports: capList.length,
-        totalChecked,
-        totalDefects,
-        avgRftPct:
-          qcList.length > 0
-            ? Number((qcList.reduce((s, q) => s + q.rftPct, 0) / qcList.length).toFixed(1))
-            : null,
-        totalEdits,
-        suspiciousEdits,
-      },
-    };
-  });
+  const usersWithStats = state.users.map((u) => ({
+    ...toSafeUser(u),
+    stats: computeUserKpiStats(state, u),
+  }));
 
   return NextResponse.json({ users: usersWithStats });
 }

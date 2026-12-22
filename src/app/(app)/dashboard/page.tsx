@@ -328,15 +328,15 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 4 LAB Facilities Row */}
+      {/* Active LAB Facilities Row (3.1 & 3.2 Testing) */}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display flex items-center gap-2 text-sm font-bold text-[#0f172a]">
-            <FlaskConical className="h-4 w-4 text-[#008744]" /> Tổng quan 4 Phòng LAB Testing
+            <FlaskConical className="h-4 w-4 text-[#008744]" /> Tổng quan Phòng LAB Testing (3.1 &amp; 3.2)
           </h2>
           <Link href="/lab" className="text-xs font-bold text-[#008744] hover:underline">Xem chi tiết LAB →</Link>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2">
           {data?.labSummary.map((l) => (
             <div key={l.facility} className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
               <div className="flex items-center justify-between">

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ClipboardList, Plus, X } from "lucide-react";
 import { todayYmd } from "@/lib/format";
-import type { CapItem, CapStatus, MasterDataBundle } from "@/types/qms";
+import type { CapItem, CapStatus, MasterDataBundle, SafeUser } from "@/types/qms";
 
 const CAP_STATUS_STYLE: Record<CapStatus, { label: string; cls: string }> = {
   OPEN: { label: "Mới mở", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
@@ -13,6 +13,7 @@ const CAP_STATUS_STYLE: Record<CapStatus, { label: string; cls: string }> = {
 };
 
 export default function CapPage() {
+  const [user, setUser] = useState<SafeUser | null>(null);
   const [master, setMaster] = useState<MasterDataBundle | null>(null);
   const [items, setItems] = useState<CapItem[]>([]);
   const [summary, setSummary] = useState({ total: 0, open: 0, inProgress: 0, verified: 0, closed: 0 });
@@ -39,8 +40,11 @@ export default function CapPage() {
   }, [statusFilter]);
 
   useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
     fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
   }, []);
+
+  const canWrite = user?.role === "ADMIN" || user?.role === "QA";
 
   useEffect(() => {
     load();
@@ -80,12 +84,14 @@ export default function CapPage() {
             Theo chuẩn sheet <strong>CAP WWW</strong> — Vấn đề chất lượng, phân tích gốc rễ, hành động cải thiện & theo dõi đóng hồ sơ
           </p>
         </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#15803d]"
-        >
-          <Plus className="h-4 w-4" /> Lập báo cáo CAP mới
-        </button>
+        {canWrite && (
+          <button
+            onClick={() => setModalOpen(true)}
+            className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#008744] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#15803d]"
+          >
+            <Plus className="h-4 w-4" /> Lập báo cáo CAP mới
+          </button>
+        )}
       </div>
 
       {/* Summary Strip */}
@@ -121,13 +127,17 @@ export default function CapPage() {
                   <span className="rounded-lg bg-[#0f172a] px-2.5 py-1 text-[11px] font-bold text-white">{c.capNo}</span>
                   <span className="rounded-full bg-[#ecfdf5] px-2.5 py-0.5 text-[11px] font-bold text-[#065f46]">Tuần {c.weekNo}</span>
                 </div>
-                <select
-                  value={c.status}
-                  onChange={(e) => changeStatus(c.id, e.target.value as CapStatus)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold ring-1 outline-none ${badge.cls}`}
-                >
-                  {Object.entries(CAP_STATUS_STYLE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
+                {canWrite ? (
+                  <select
+                    value={c.status}
+                    onChange={(e) => changeStatus(c.id, e.target.value as CapStatus)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold ring-1 outline-none ${badge.cls}`}
+                  >
+                    {Object.entries(CAP_STATUS_STYLE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                  </select>
+                ) : (
+                  <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold ring-1 ${badge.cls}`}>{badge.label}</span>
+                )}
               </div>
               <div className="mt-3 text-xs font-semibold text-[#008744]">{wsName} · {c.lineName} · Style: <span className="text-[#0f172a]">{c.styleCode}</span></div>
               <h3 className="mt-1 text-base font-bold text-[#0f172a]">{c.issueTitle}</h3>

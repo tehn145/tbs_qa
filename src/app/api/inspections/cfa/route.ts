@@ -52,6 +52,9 @@ const CreateCfaSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (!canAccessCfa(session)) {
+    return NextResponse.json({ error: "Chỉ nhân sự phụ trách CFA (Trần Thị Kim Thoa), PGĐ QLCL hoặc Admin mới được xem phiếu CFA." }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const fromDate = url.searchParams.get("fromDate");

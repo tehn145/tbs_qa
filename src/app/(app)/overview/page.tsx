@@ -86,8 +86,8 @@ const PROCESS_STEPS = [
   {
     step: "04",
     title: "Đế · Bonding & LAB Test",
-    okFlow: "Mài đế, xử lý 258H, quét keo, UV & ép đế → 4 Phòng LAB (3.1, 3.2, T2, T3–T4) kiểm thử độ bám dính.",
-    ngFlow: "Mẫu LAB FAIL hoặc tách keo → Cảnh báo Smart Alert tức thì, dừng dán hàng loạt & mở CAP.",
+    okFlow: "Mài đế, xử lý 258H, quét keo, UV & ép đế → Phòng LAB Mẫu (3.1 Testing & 3.2 Testing) kiểm thử độ bám dính và hóa lý.",
+    ngFlow: "Mẫu LAB FAIL hoặc tách keo → Cảnh báo Smart Alert tức thì, Retest đến khi PASS & mở hồ sơ CAP.",
     color: "from-[#d97706] to-[#ea580c]",
   },
   {
@@ -112,7 +112,7 @@ const GOALS_2027 = [
   { label: "Tỉ lệ Tái chế (Block Rate)", value: "≤ 1.5%", sub: "Kiểm soát chặt nguồn chủ quan", tone: "orange" },
   { label: "Điểm hài lòng khách hàng (OV)", value: "≥ 4.7★", sub: "Năm 2026: 4.52★ (KPI ≥ 4.5★)", tone: "amber" },
   { label: "Chi phí thu hồi (NO NQC)", value: "0", sub: "Tuyệt đối không phát sinh Claim lớn", tone: "green" },
-  { label: "Audit Chuỗi & 4 Phòng LAB", value: "GREEN / A", sub: "DPR: A · HRP: B→A · LAB: GREEN", tone: "green" },
+  { label: "Audit Chuỗi & Phòng LAB", value: "GREEN / A", sub: "DPR: A · HRP: B→A · LAB 3.1/3.2: GREEN", tone: "green" },
 ];
 
 const ROADMAP_2027 = [
@@ -207,8 +207,8 @@ export default function OverviewPage() {
       <section className="grid gap-5 lg:grid-cols-12">
         <div className="relative overflow-hidden rounded-3xl border border-[#e2e8f0] bg-white shadow-xs lg:col-span-6">
           <img
-            src="/images/hq-campus-tbs.jpg"
-            alt="Tòa nhà Trụ sở chính TBS Group"
+            src="/images/tbs-company-real.jpg"
+            alt="Biển hiệu Trụ sở chính TBS Group — HEAD OFFICE"
             className="h-full min-h-[260px] w-full object-cover object-center"
           />
           <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-[#0f172a]/90 via-[#0f172a]/50 to-transparent p-5 text-white">
@@ -232,7 +232,7 @@ export default function OverviewPage() {
               Trung tâm Giày Mẫu — TBS Group
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475569]">
-              Là đơn vị đầu não trực thuộc Trụ sở chính TBS Group, Trung tâm Giày Mẫu đảm nhận nghiên cứu, phát triển mẫu mới (Proto / SMS / FIT / CFM), kiểm thử vật lý &amp; bám dính tại hệ thống <strong>4 Phòng LAB</strong> và thiết lập chuẩn mực chất lượng (QA / CFA / CAP / 6 Sigma) trước khi chuyển giao sản xuất đại trà cho các nhà máy chi nhánh (Lefaso, Kiên Giang 1/2, Long Xuyên, Mỹ Phong...).
+              Là đơn vị đầu não trực thuộc Trụ sở chính TBS Group, Trung tâm Giày Mẫu đảm nhận nghiên cứu, phát triển mẫu mới (Proto / SMS / FIT / CFM), kiểm thử vật lý &amp; bám dính tại hệ thống <strong>Lab Mẫu 3.1 &amp; 3.2 Testing</strong> và thiết lập chuẩn mực chất lượng (QA / CFA / CAP / 6 Sigma) trước khi chuyển giao sản xuất đại trà cho các nhà máy chi nhánh (Lefaso, Kiên Giang 1/2, Long Xuyên, Mỹ Phong...). Nhập liệu Tracking được thực hiện <strong>trực tiếp ngay trên hệ thống web</strong>.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -259,8 +259,8 @@ export default function OverviewPage() {
               <div className="text-[10px] font-medium text-[#64748b]">Cấu trúc tinh gọn</div>
             </div>
             <div>
-              <div className="text-lg font-extrabold text-[#ea580c]">4 Phòng LAB</div>
-              <div className="text-[10px] font-medium text-[#64748b]">3.1 · 3.2 · T2 · T3–T4</div>
+              <div className="text-lg font-extrabold text-[#ea580c]">LAB 3.1 &amp; 3.2</div>
+              <div className="text-[10px] font-medium text-[#64748b]">Testing &amp; Đế kho 3.4</div>
             </div>
             <div>
               <div className="text-lg font-extrabold text-[#0f172a]">ISO AQL</div>
@@ -380,12 +380,17 @@ export default function OverviewPage() {
             )}
             {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA") && (
               <Link href="/qc-check" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
-                <CheckCircle2 className="h-4 w-4" /> Báo cáo QA
+                <CheckCircle2 className="h-4 w-4" /> Nhập Tracking QA
               </Link>
             )}
-            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA_LAB" || me?.labAccess) && (
+            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "CLAIMS_MANAGER") && (
+              <Link href="/claims" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
+                <Target className="h-4 w-4" /> Claims &amp; Đầu vào
+              </Link>
+            )}
+            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER" || me?.role === "QA_LAB") && (
               <Link href="/lab" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
-                <FlaskConical className="h-4 w-4" /> LAB Testing
+                <FlaskConical className="h-4 w-4" /> Nhập Tracking LAB
               </Link>
             )}
             <Link href="/profile" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
