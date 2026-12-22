@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, DollarSign, Plus, Search, X } from "lucide-react";
 import { formatUsd, formatVnd } from "@/lib/format";
 import { TrackingUploadButton } from "@/components/TrackingUploadButton";
+import { ClaimsRoleChartsPanel } from "@/components/RoleChartsPanel";
 import type { ClaimStatus, MasterDataBundle, QualityClaim, SafeUser } from "@/types/qms";
 
 const STATUS_BADGE: Record<ClaimStatus, { label: string; cls: string }> = {
@@ -352,6 +353,9 @@ export default function ClaimsPage() {
           </form>
         </div>
       )}
+
+      {/* Claims Charts (modeled on Bảo's Excel) + QA Charts for Bảo */}
+      <ClaimsRoleChartsPanel refreshKey={items.length} />
     </div>
   );
 }

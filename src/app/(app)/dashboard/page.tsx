@@ -16,6 +16,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { EChartBox } from "@/components/EChartBox";
+import { ExecutiveWorkspaceCharts } from "@/components/RoleChartsPanel";
 import { formatNumber, formatPct, getVietnameseGreeting, todayYmd } from "@/lib/format";
 import type { Ai4m1eAnalysis, ChainAuditRating, MasterDataBundle, SafeUser } from "@/types/qms";
 
@@ -459,6 +460,9 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Real-Data Executive Charts: Weekly Performance (15 staff) + QA per Person + Full LAB + Claims */}
+      <ExecutiveWorkspaceCharts />
     </div>
   );
 }

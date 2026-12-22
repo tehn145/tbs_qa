@@ -328,3 +328,23 @@
   - Nâng cấp [store.ts](file:///d:/tbs_qc/src/lib/server/store.ts): bổ sung `isSupabaseCloudEnabled()`, `ensureCloudStoreLoaded()` (TTL 5s đồng bộ đa instance Vercel), `flushCloudStore()`, `waitForCloudFlush()`, giữ nguyên fallback an toàn khi bảng chưa tạo hoặc offline.
   - Tích hợp `ensureCloudStoreLoaded()` vào `src/lib/auth.ts` (`getSessionFromCookies`) & `login/route.ts`; gọi `await waitForCloudFlush()` ở các route ghi chính (`login`, `import/tracking`, `auth/change-password`, `admin/users/password`, `inspections/qc`, `inspections/qc/[id]`, `lab`, `claims`).
 - **Build & Test:** **PASS** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes, nạp `.env.local, .env`).
+
+## `[2026-12-22]` — Chuyển sang Dữ liệu Thật trên Supabase (Xóa sạch Demo) & Biểu đồ Cá nhân hóa theo từng Vai trò (`v3.0.0`)
+- **Xóa sạch dữ liệu mẫu trên cả local & Supabase (`0` bản ghi giả):**
+  - Đã xóa sạch `qcInspections`, `cfaInspections`, `claims`, `capItems`, `recycleRecords`, `labTests`, `criticalPoints`, `smartAlerts`, `auditLogs` trên [tbs-qms-local-v2.json](file:///d:/tbs_qc/data/tbs-qms-local-v2.json), bảng `public.qms_app_state` và 9 bảng giao dịch PostgreSQL trên Supabase.
+  - **Giữ nguyên dữ liệu gốc:** 15 tài khoản thật, 6 khu/tổ/công đoạn, 141 mã lỗi chuẩn, `chainKpis`, `exchangeRateVnd`.
+  - Chỉnh [store.ts](file:///d:/tbs_qc/src/lib/server/store.ts): bổ sung `createEmptyMasterState()`, bỏ tự nạp lại `lab-pipe-*` demo rows để deploy mới không bao giờ sinh dữ liệu giả.
+- **Đảm bảo đổi mật khẩu lưu bền vững & dùng ngay đa thiết bị:**
+  - `POST /api/auth/login` gọi `ensureCloudStoreLoaded(true)` luôn lấy bản mới nhất từ Supabase Cloud.
+  - `applyNonDestructiveMigrations()` tuyệt đối giữ nguyên `passwordHash`, `passwordEnc`, `lastLoginAt`, `isActive`.
+  - Bổ sung `await waitForCloudFlush()` tại `src/app/api/admin/users/route.ts` (`CREATE`, `UPDATE`, `RESET_PASSWORD`).
+- **Biểu đồ & KPI thực tế theo từng người ([workspace/route.ts](file:///d:/tbs_qc/src/app/api/analytics/workspace/route.ts) + [RoleChartsPanel.tsx](file:///d:/tbs_qc/src/components/RoleChartsPanel.tsx)):**
+  - **QA (Hiền CFM, Điệp Chi tiết, Oai Vật tư, Thoa Mũ/Đế/TP):** Số lượng Đạt vs Không đạt + Top lỗi nhiều nhất (hiển thị cho Admin, Cô Tâm, anh Bảo và từng QA).
+  - **Chị Tân (`LAB_TAN_CUT`):** Không hiển thị dashboard — chỉ ghi nhận số lượng cắt + nút tải mẫu `lab-tan` + nút thả file Excel có xem trước.
+  - **Chị Hằng & Chị Hải:** Số liệu gửi test hằng ngày + bộ lọc **Nhà cung cấp / Loại liệu / Hãng**.
+  - **Anh Hiệu:** Xác nhận 1-click + biểu đồ số mẫu test hằng ngày.
+  - **Chị Uyên (3.1) & Chị Hà (3.2 / Đế):** Biểu đồ Đạt vs Không đạt + Top lỗi nhiều nhất; danh sách kết quả dùng chung cho **Uyên / Hà / Long**.
+  - **Anh Long (Prop 65):** Biểu đồ Prop 65 theo ngày (PASS / FAIL / Chờ).
+  - **Anh Vũ (`LAB_MANAGER`):** Xem toàn bộ thông tin & biểu đồ phòng LAB.
+  - **Anh Bảo (`CLAIMS_MANAGER`):** Biểu đồ Claims theo mẫu Excel (Charge back USD theo tháng Active/Miễn phạt, Top Style, Quốc gia, Top lỗi) + xem được biểu đồ QA.
+  - **Admin & Cô Tâm:** Xem toàn bộ biểu đồ QA/LAB/Claims + **Hiệu suất làm việc trong tuần** của cả 15 nhân sự.

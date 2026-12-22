@@ -10,7 +10,7 @@ import {
   toActorSnapshot,
   toSafeUser,
 } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
+import { appendAuditLog, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import { computeUserKpiStats } from "@/lib/server/kpi";
 import type { UserRole } from "@/types/qms";
 
@@ -86,6 +86,7 @@ export async function POST(req: Request) {
     reason: "Admin cấp phát tài khoản nhân sự mới",
   });
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ user: toSafeUser(newUser) }, { status: 201 });
 }
 
@@ -122,6 +123,7 @@ export async function PATCH(req: Request) {
       reason: `Admin đặt lại mật khẩu gốc (${DEFAULT_USER_PASSWORD}) cho tài khoản ${user.email}`,
     });
     persistStore(state);
+    await waitForCloudFlush();
     return NextResponse.json({ user: toSafeUser(user), resetTo: DEFAULT_USER_PASSWORD });
   }
 
@@ -143,5 +145,6 @@ export async function PATCH(req: Request) {
     reason: "Admin cập nhật phân quyền / trạng thái tài khoản",
   });
   persistStore(state);
+  await waitForCloudFlush();
   return NextResponse.json({ user: toSafeUser(user) });
 }

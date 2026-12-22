@@ -48,6 +48,22 @@ export function getDataBackendMode(): "supabase" | "local" {
   return "local";
 }
 
+export function createEmptyMasterState(): QmsDatabaseState {
+  const seed = createSeedState();
+  return {
+    ...seed,
+    criticalPoints: [],
+    qcInspections: [],
+    cfaInspections: [],
+    claims: [],
+    capItems: [],
+    recycleRecords: [],
+    labTests: [],
+    smartAlerts: [],
+    auditLogs: [],
+  };
+}
+
 function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
   const seed = createSeedState();
   let dirty = false;
@@ -73,6 +89,7 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
       dirty = true;
     }
   }
+  // IMPORTANT: Preserve user's passwordHash, passwordEnc, lastLoginAt & isActive!
   for (const su of seed.users) {
     const cur = parsed.users.find((u) => u.id === su.id);
     if (cur) {
@@ -101,12 +118,7 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
       dirty = true;
     }
   }
-  const hasPipelineSeed = parsed.labTests.some(
-    (lt) =>
-      lt.workflowStage === "WAITING_CUT" ||
-      lt.workflowStage === "READY_FOR_TEST" ||
-      lt.workflowStage === "TESTED_PENDING_RESULT"
-  );
+  // Remap retired T2/T3-T4 lab facilities cleanly & backfill workflow metadata (never re-seed demo rows!)
   for (const lt of parsed.labTests) {
     const facStr = lt.facility as string;
     if (facStr === "LAB_T2_TECH" || facStr === "LAB_T34_PROD") {
@@ -125,15 +137,6 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
     if (!lt.testStage) {
       lt.testStage = (lt.retestRound || 1) > 1 ? "RETEST" : "FIRST_TEST";
       dirty = true;
-    }
-  }
-  if (!hasPipelineSeed) {
-    const existingIds = new Set(parsed.labTests.map((t) => t.id));
-    for (const sl of seed.labTests) {
-      if (!existingIds.has(sl.id) && sl.id.startsWith("lab-pipe-")) {
-        parsed.labTests.unshift(sl);
-        dirty = true;
-      }
     }
   }
   const mapSlot = (s: string): string => {
@@ -172,11 +175,16 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
   return dirty;
 }
 
-export async function ensureCloudStoreLoaded(): Promise<void> {
+export async function ensureCloudStoreLoaded(force = false): Promise<void> {
   const client = getSupabaseAdmin();
   if (!client) return;
   const now = Date.now();
-  if (globalThis.__tbsQmsMemoryStoreV2 && globalThis.__tbsQmsCloudLoadedAt && now - globalThis.__tbsQmsCloudLoadedAt < CLOUD_TTL_MS) {
+  if (
+    !force &&
+    globalThis.__tbsQmsMemoryStoreV2 &&
+    globalThis.__tbsQmsCloudLoadedAt &&
+    now - globalThis.__tbsQmsCloudLoadedAt < CLOUD_TTL_MS
+  ) {
     return;
   }
   if (globalThis.__tbsQmsCloudLoadPromise) {
@@ -191,7 +199,6 @@ export async function ensureCloudStoreLoaded(): Promise<void> {
         .eq("id", CLOUD_STATE_ID)
         .maybeSingle();
       if (error) {
-        // Table may not exist yet before running 002_cloud_state.sql — stay gracefully on local/RAM
         globalThis.__tbsQmsCloudLoadedAt = Date.now();
         return;
       }
@@ -207,8 +214,9 @@ export async function ensureCloudStoreLoaded(): Promise<void> {
           return;
         }
       }
-      // First run on Supabase: upload current local/seed state to qms_app_state once
-      const initial = readStore();
+      // First run on Supabase: initialize with CLEAN master-only state (0 fake records!)
+      const initial = isSupabaseCloudEnabled() ? createEmptyMasterState() : readStore();
+      globalThis.__tbsQmsMemoryStoreV2 = initial;
       await flushCloudStore(initial);
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
     } catch {
@@ -265,10 +273,10 @@ export function readStore(): QmsDatabaseState {
     // Readonly FS fallback
   }
 
-  const seed = createSeedState();
-  globalThis.__tbsQmsMemoryStoreV2 = seed;
-  persistStore(seed);
-  return seed;
+  const initial = createEmptyMasterState();
+  globalThis.__tbsQmsMemoryStoreV2 = initial;
+  persistStore(initial);
+  return initial;
 }
 
 export async function waitForCloudFlush(): Promise<void> {

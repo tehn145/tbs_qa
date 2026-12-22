@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { formatDateVi, todayYmd } from "@/lib/format";
 import { TrackingUploadButton } from "@/components/TrackingUploadButton";
+import { LabRoleChartsPanel } from "@/components/RoleChartsPanel";
 import type {
   LabBrand,
   LabFacilityCode,
@@ -502,14 +503,18 @@ export default function LabPage() {
         <div className="flex flex-wrap gap-2">
           <a
             href={
-              activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
+              activeScope === "LAB_TAN_CUT"
+                ? "/api/export/tracking-template?type=lab-tan&mode=template"
+                : activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
                 ? "/api/export/tracking-template?type=lab-spec&mode=template"
                 : "/api/export/tracking-template?type=lab-unified&mode=template"
             }
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
             <FileSpreadsheet className="h-4 w-4 text-[#008744]" />
-            {activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
+            {activeScope === "LAB_TAN_CUT"
+              ? "Tải mẫu Tracking cắt liệu (Tân)"
+              : activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY"
               ? "Tải mẫu Hằng/Hải (trống)"
               : "Tải Mẫu Tracking chung"}
           </a>
@@ -1666,6 +1671,9 @@ export default function LabPage() {
           </form>
         </div>
       )}
+
+      {/* Role-specific LAB Analytics (auto-hidden for chị Tân; full view for Vũ / Admin / Cô Tâm) */}
+      <LabRoleChartsPanel taskScope={activeScope} refreshKey={items.length} />
     </div>
   );
 }

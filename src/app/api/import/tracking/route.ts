@@ -602,6 +602,7 @@ export async function POST(req: Request) {
       const cFail = findCol(normHeaders, ["failed reason", "ma loi", "fail"]);
       const cActual = findCol(normHeaders, ["so thuc te", "detail"]);
       const cFac = findCol(normHeaders, ["phong lab", "facility"]);
+      const cCutQty = findCol(normHeaders, ["sl cat", "so luong cat", "qty cat", "so luong", "qty"]);
       const cComment = findCol(normHeaders, ["comment", "ghi chu", "remark", "note"]);
 
       recordMapped("Brand", normHeaders, cBrand);
@@ -739,7 +740,9 @@ export async function POST(req: Request) {
           facility,
           testType: cdResult !== "N/A" || pbResult !== "N/A" ? "SAFETY" : "PHYSICAL",
           taskCategory:
-            session.taskScope === "LAB_LONG_PROP65"
+            session.taskScope === "LAB_TAN_CUT"
+              ? "CUT_MATERIAL"
+              : session.taskScope === "LAB_LONG_PROP65"
               ? "PROP65_32"
               : session.taskScope === "LAB_UYEN_31_SLIP"
               ? "LAB31_SLIP"
@@ -764,6 +767,9 @@ export async function POST(req: Request) {
           pbResult: pbResult === "N/A" ? undefined : pbResult,
           slipResult: slipResult === "N/A" ? undefined : slipResult,
           skuCount: session.taskScope === "LAB_HIEU_SKU" ? 1 : 0,
+          cutQty: session.taskScope === "LAB_TAN_CUT" ? Math.max(1, parseNum(getCell(row, cCutQty), 1)) : 0,
+          cutByName: session.taskScope === "LAB_TAN_CUT" ? actor.fullName : undefined,
+          cutDate: session.taskScope === "LAB_TAN_CUT" ? testDate : undefined,
           testedByName: session.taskScope === "LAB_HIEU_SKU" ? actor.fullName : undefined,
           testedDate: session.taskScope === "LAB_HIEU_SKU" ? testDate : undefined,
           resultByName: result !== "PENDING" && session.taskScope !== "LAB_HAI_MERRELL" && session.taskScope !== "LAB_HANG_CAT_SAUCONY" ? actor.fullName : undefined,

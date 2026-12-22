@@ -16,7 +16,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ" }, { status: 400 });
     }
 
-    await ensureCloudStoreLoaded();
+    await ensureCloudStoreLoaded(true);
     const state = readStore();
     const email = parsed.data.email.trim().toLowerCase();
     const user = state.users.find((u) => u.email.toLowerCase() === email);
