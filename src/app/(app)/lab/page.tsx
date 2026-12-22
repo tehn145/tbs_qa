@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { formatDateVi, todayYmd } from "@/lib/format";
+import { TrackingUploadButton } from "@/components/TrackingUploadButton";
 import type {
   LabBrand,
   LabFacilityCode,
@@ -80,57 +81,57 @@ const SCOPE_META: Record<
 > = {
   LAB_MANAGER: {
     title: "Quản trị Phòng LAB Test (3.1 & 3.2)",
-    subtitle: "Lê Trường Vũ · Giám sát toàn bộ luồng Hải/Hằng → Tân → Hiệu → Long/Uyên/Hà & KPI nhân sự",
-    templateKey: "lab-all",
+    subtitle: "Lê Trường Vũ · Giám sát luồng 3 bước: Hằng/Hải → Hiệu → Long/Uyên/Hà & KPI nhân sự",
+    templateKey: "lab-unified",
     category: "STANDARD_TEST",
     ctaLabel: "Thêm phiếu test",
   },
   LAB_TAN_CUT: {
-    title: "Cắt Vật tư LAB — CAT · Merrell · Saucony",
-    subtitle: "Thái Thị Tân · Nhận yêu cầu cắt liệu từ Hải & Hằng → xác nhận đã cắt để chuyển sang Hiệu test",
+    title: "Hỗ trợ Cắt Vật tư LAB (Ngoài luồng chính)",
+    subtitle: "Thái Thị Tân · Ghi nhận cắt liệu hỗ trợ khi cần (luồng chính đã đi thẳng Hằng/Hải → Hiệu)",
     templateKey: "lab-tan",
     category: "CUT_MATERIAL",
-    ctaLabel: "Ghi cắt phát sinh (Chỉ/Bông gai)",
+    ctaLabel: "Ghi cắt hỗ trợ (Chỉ/Bông gai)",
   },
   LAB_HAI_MERRELL: {
     title: "Spec Kinh doanh — Merrell",
-    subtitle: "Nguyễn Thị Hải · Nhập liệu Test Color (màu mới) / Test Complete (liệu mới) → chuyển tự động cho Tân cắt",
-    templateKey: "lab-spec",
+    subtitle: "Nguyễn Thị Hải · Nhập liệu Test Color / Test Complete → chuyển thẳng sang Hiệu test",
+    templateKey: "lab-unified",
     category: "SPEC_REVIEW",
     ctaLabel: "Nhập yêu cầu test Merrell",
   },
   LAB_HANG_CAT_SAUCONY: {
     title: "Spec Kinh doanh — CAT & Saucony",
-    subtitle: "Lê Thị Thúy Hằng · Nhập liệu Test Color (màu mới) / Test Complete (liệu mới) → chuyển tự động cho Tân cắt",
-    templateKey: "lab-spec",
+    subtitle: "Lê Thị Thúy Hằng · Nhập liệu Test Color / Test Complete → chuyển thẳng sang Hiệu test",
+    templateKey: "lab-unified",
     category: "SPEC_REVIEW",
     ctaLabel: "Nhập yêu cầu test CAT / Saucony",
   },
   LAB_LONG_PROP65: {
     title: "Kết quả 3.2 & Báo cáo Prop 65 (Cd / Pb)",
-    subtitle: "Phạm Hoàng Phi Long · Nhập kết quả PASS/FAIL cho mẫu Hiệu đã test (chọn Test lần đầu / Retest) & Prop 65",
-    templateKey: "lab-long",
+    subtitle: "Phạm Hoàng Phi Long · Nhập kết quả PASS/FAIL cho mẫu Hiệu đã test (Test lần đầu / Retest) & Prop 65",
+    templateKey: "lab-unified",
     category: "PROP65_32",
     ctaLabel: "Nhập báo cáo Prop 65 / 3.2 mới",
   },
   LAB_UYEN_31_SLIP: {
     title: "Kết quả 3.1 & Slip Test (STD ≥0.3 ≤1.25)",
     subtitle: "Lý Nguyễn Phương Uyên · Nhập kết quả PASS/FAIL (lần đầu hoặc Retest kèm mã lỗi WTM/ST/WH)",
-    templateKey: "lab-uyen",
+    templateKey: "lab-unified",
     category: "LAB31_SLIP",
     ctaLabel: "Nhập KQ 3.1 / Slip Test mới",
   },
   LAB_HIEU_SKU: {
     title: "Tiến hành Test LAB (Chưa nhập kết quả)",
-    subtitle: "Bùi Văn Hiệu · Nhận liệu Tân đã cắt → bấm Đang test / Đã test xong (chuyển Long/Uyên/Hà nhập PASS/FAIL)",
-    templateKey: "lab-hieu",
+    subtitle: "Bùi Văn Hiệu · Nhận trực tiếp từ Hằng & Hải → bấm Đang test / Đã test xong (chuyển Long/Uyên/Hà nhập KQ)",
+    templateKey: "lab-unified",
     category: "TEST_EXECUTION",
     ctaLabel: "Ghi nhanh SKU ngoài luồng",
   },
   LAB_HA_COMPOUND_34: {
     title: "Compounds 3.1 · Đế nhập kho 3.4 · In / Ép",
     subtitle: "Nguyễn Thị Thu Hà · Nhập kết quả PASS/FAIL (lần đầu hoặc Retest đến khi đạt) kèm file báo cáo",
-    templateKey: "lab-ha",
+    templateKey: "lab-unified",
     category: "COMPOUND_34",
     ctaLabel: "Nhập KQ Compounds / 3.4 / In Ép",
   },
@@ -500,13 +501,16 @@ export default function LabPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=template`}
+            href="/api/export/tracking-template?type=lab-unified&mode=template"
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
-            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking chung
           </a>
+          {!isReadOnly && (
+            <TrackingUploadButton module="LAB" label="Upload Excel (.xlsx)" onImported={load} />
+          )}
           <a
-            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=report`}
+            href="/api/export/tracking-template?type=lab-unified&mode=report"
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 text-xs font-bold text-[#c2410c] hover:bg-orange-100"
           >
             <Download className="h-4 w-4 text-[#ea580c]" /> Tải Báo cáo thực tế
@@ -537,37 +541,29 @@ export default function LabPage() {
         </div>
       )}
 
-      {/* Connected 4-Step Pipeline Flow Strip */}
-      <div className="grid gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs sm:grid-cols-2 xl:grid-cols-4">
+      {/* Connected 3-Step Pipeline Flow Strip (Hằng/Hải → Hiệu → Long/Uyên/Hà) */}
+      <div className="grid gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs sm:grid-cols-3">
         {[
           {
             step: "Bước 1",
-            title: "Hải & Hằng (Spec)",
-            desc: "Test Color / Test Complete",
+            title: "Hằng & Hải (Spec)",
+            desc: "Test Color / Test Complete → gửi thẳng Hiệu",
             count: items.filter((t) => t.specTestType === "COLOR" || t.specTestType === "COMPLETE").length,
             badge: "bg-emerald-50 text-emerald-700",
             active: activeScope === "LAB_HAI_MERRELL" || activeScope === "LAB_HANG_CAT_SAUCONY",
           },
           {
             step: "Bước 2",
-            title: "Tân (Cắt liệu)",
-            desc: "Chờ cắt theo YC Hải/Hằng",
-            count: queues.waitingCut.length,
-            badge: "bg-amber-50 text-amber-800",
-            active: activeScope === "LAB_TAN_CUT",
-          },
-          {
-            step: "Bước 3",
             title: "Hiệu (Tiến hành test)",
-            desc: "Chờ test / Đang test (chưa KQ)",
+            desc: "Chờ test / Đang test (chưa nhập KQ)",
             count: queues.readyForTest.length + queues.testing.length,
             badge: "bg-sky-50 text-sky-800",
             active: activeScope === "LAB_HIEU_SKU",
           },
           {
-            step: "Bước 4",
+            step: "Bước 3",
             title: "Long · Uyên · Hà (KQ)",
-            desc: "Chờ nhập PASS/FAIL · Retest",
+            desc: "Chờ nhập PASS/FAIL · Retest · Prop 65",
             count: queues.pendingResult.length,
             badge: "bg-purple-50 text-purple-800",
             active: ["LAB_LONG_PROP65", "LAB_UYEN_31_SLIP", "LAB_HA_COMPOUND_34"].includes(activeScope),
@@ -590,7 +586,7 @@ export default function LabPage() {
               <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${s.badge}`}>
                 {s.count}
               </span>
-              {idx < 3 && <ArrowRight className="hidden h-3.5 w-3.5 text-slate-300 xl:block" />}
+              {idx < 2 && <ArrowRight className="hidden h-3.5 w-3.5 text-slate-300 sm:block" />}
             </div>
           </div>
         ))}
@@ -599,7 +595,9 @@ export default function LabPage() {
       {/* Role switcher ONLY for Managers / PGĐ / Admin */}
       {isExec && (
         <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-2">
-          {Object.entries(SCOPE_META).map(([key, m]) => (
+          {Object.entries(SCOPE_META)
+            .filter(([key]) => key !== "LAB_TAN_CUT")
+            .map(([key]) => (
             <button
               key={key}
               onClick={() => {
@@ -618,15 +616,13 @@ export default function LabPage() {
                 ? "1. Hải (Merrell)"
                 : key === "LAB_HANG_CAT_SAUCONY"
                 ? "1. Hằng (CAT/Saucony)"
-                : key === "LAB_TAN_CUT"
-                ? "2. Tân (Cắt liệu)"
                 : key === "LAB_HIEU_SKU"
-                ? "3. Hiệu (Tiến hành test)"
+                ? "2. Hiệu (Tiến hành test)"
                 : key === "LAB_LONG_PROP65"
-                ? "4. Long (Prop 65 & 3.2)"
+                ? "3. Long (Prop 65 & 3.2)"
                 : key === "LAB_UYEN_31_SLIP"
-                ? "4. Uyên (3.1 & Slip)"
-                : "4. Hà (3.1/3.4/In Ép)"}
+                ? "3. Uyên (3.1 & Slip)"
+                : "3. Hà (3.1/3.4/In Ép)"}
             </button>
           ))}
         </div>
@@ -880,7 +876,7 @@ export default function LabPage() {
                       <span>{r.materialName || r.styleCode}</span>
                     </div>
                     <div className="mt-1 text-[11px] text-slate-600">
-                      Stock/ID: <b>{r.styleCode}</b> · Màu: {r.colorway} · Đã cắt: <b>{r.cutQty || 1}</b> bởi {r.cutByName || "Tân"}
+                      Stock/ID: <b>{r.styleCode}</b> · Màu: {r.colorway} · Yêu cầu bởi: <b>{r.testerName}</b>{r.specTestType ? ` (${LAB_SPEC_TEST_LABELS[r.specTestType].split(" (")[0]})` : ""}
                     </div>
                   </div>
                   {canDoExecute && !isReadOnly && (

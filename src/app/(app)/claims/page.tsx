@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, DollarSign, Plus, Search, X } from "lucide-react";
 import { formatUsd, formatVnd } from "@/lib/format";
+import { TrackingUploadButton } from "@/components/TrackingUploadButton";
 import type { ClaimStatus, MasterDataBundle, QualityClaim, SafeUser } from "@/types/qms";
 
 const STATUS_BADGE: Record<ClaimStatus, { label: string; cls: string }> = {
@@ -156,6 +157,7 @@ export default function ClaimsPage() {
           >
             Tải Mẫu Tracking Claims
           </a>
+          {canManage && <TrackingUploadButton module="CLAIMS" label="Upload Excel Claims" onImported={load} />}
           <a
             href="/api/export/tracking-template?type=claims&mode=report"
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 text-xs font-bold text-[#c2410c] hover:bg-orange-100"

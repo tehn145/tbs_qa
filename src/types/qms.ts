@@ -589,8 +589,8 @@ export const LAB_SPEC_TEST_LABELS: Record<LabSpecTestType, string> = {
 };
 
 export const LAB_WORKFLOW_LABELS: Record<LabWorkflowStage, string> = {
-  WAITING_CUT: "Chờ Tân cắt liệu",
-  READY_FOR_TEST: "Đã cắt — Chờ Hiệu test",
+  WAITING_CUT: "Chờ Hiệu nhận test",
+  READY_FOR_TEST: "Chờ Hiệu tiến hành test",
   TESTING: "Hiệu đang tiến hành test",
   TESTED_PENDING_RESULT: "Đã test xong — Chờ nhập KQ",
   COMPLETED: "Hoàn thành",
@@ -641,12 +641,12 @@ export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
   QA_HIEN_CFM: "QA Giày CFM — Conform (Hiền): Mã lỗi E01–E09",
   QA_OAI_MATERIAL: "QA Vật tư đầu vào (Oai): Da / PU / Mesh (So màu · Cấp độ · % xài được)",
   QA_THOA_SAMPLE: "QA Mẫu (Thoa): Mũ / May / Đế / Gò / Thành phẩm + CFA AQL & Tái chế",
-  LAB_TAN_CUT: "LAB Cắt liệu theo YC Hải & Hằng → Chuyển Hiệu test",
-  LAB_HAI_MERRELL: "LAB Spec Merrell: Test Color / Test Complete / Dùng lại",
-  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony: Test Color / Test Complete / Dùng lại",
+  LAB_TAN_CUT: "Hỗ trợ cắt liệu LAB (tùy chọn, ngoài luồng 3 bước)",
+  LAB_HAI_MERRELL: "LAB Spec Merrell: Test Color / Complete → Chuyển thẳng Hiệu test",
+  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony: Test Color / Complete → Chuyển thẳng Hiệu test",
   LAB_LONG_PROP65: "LAB Nhập kết quả 3.2 & Prop 65 (Cd / Pb · Retest)",
   LAB_UYEN_31_SLIP: "LAB Nhập kết quả 3.1 & Slip Test (Retest)",
-  LAB_HIEU_SKU: "LAB Thực hiện Test (Cập nhật tiến độ, chưa nhập KQ)",
+  LAB_HIEU_SKU: "LAB Thực hiện Test (Nhận từ Hải/Hằng → Chờ nhập KQ)",
   LAB_HA_COMPOUND_34: "LAB Nhập kết quả Compounds 3.1 · Đế kho 3.4 · In Ép (Retest)",
 };
 

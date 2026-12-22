@@ -31,6 +31,62 @@ const RES_VAL = `"PASS,FAIL,PENDING"`;
 const STAGE_VAL = `"Test lần đầu,Retest"`;
 
 const TEMPLATES: Record<string, TemplateDef> = {
+  "qa-unified": {
+    title: "MẪU TRACKING QA THỐNG NHẤT — DÙNG CHUNG TOÀN BỘ PHẬN QA",
+    filename: "Mau_Tracking_QA_ThongNhat_TBS.xlsx",
+    reportFilename: "BaoCao_ThucTe_QA_ThongNhat_TBS.xlsx",
+    subtitle: "1 mẫu chuẩn duy nhất cho Chặt/In/Ép/Thêu, Giày CFM (Conform), Vật tư (Da/PU/Mesh) & Mẫu/Mũ/Đế/Gò/TP — Upload trực tiếp lên web!",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "Mã lỗi", "Loại VT", "So màu", "Cấp độ", "% Xài được", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "Chặt", "Chặt", "KIPRUN-KID", "KIPRUN KID GRIP", "Sáng", "Chi tiết", "50", "48", "2", "C04 (2)", "", "", "", "", "Chi tiết kiểm đầu ca"],
+      ["2026-12-22", "Giày CFM (Conform)", "Kiểm giày CFM (Conform)", "MOAB-3-CFM", "MOAB 3 MID WP", "Chiều", "Đôi", "20", "19", "1", "E07 (1)", "", "", "", "", "Khác màu (mã E07 mới)"],
+      ["2026-12-22", "Đầu vào", "Kiểm vật tư Da / PU / Mesh", "SUEDE-1416", "SUEDE BLACK PONY", "Sáng", "Tấm", "30", "28", "2", "V05 (2)", "Da", "OK", "Da đẹp / OK", "92%", "Mặc định Da / PU / Mesh"],
+    ],
+    validations: {
+      2: QA_ZONES_VAL,
+      3: `"Chặt,Lạng,Cán dán,In nhà máy,In gia công,Ép nhà máy,Ép gia công,Ép Nosew,Thêu,Kiểm giày CFM (Conform),Kiểm vật tư Da / PU / Mesh,May mũ,Đế Bonding,Gò,Thành phẩm,Khác"`,
+      6: SHIFT_VAL,
+      7: UNIT_VAL,
+      12: `"Da,PU,Mesh,Khác"`,
+      13: `"OK,Lệch màu"`,
+      14: `"Da đẹp / OK,Da xấu / Lưu ý,Không OK"`,
+    },
+    defectCategoryFilter: ["cat-input", "cat-cfm", "cat-cut", "cat-print", "cat-stitch", "cat-sole", "cat-last"],
+    guideNotes: [
+      "MẪU THỐNG NHẤT: Mọi nhân sự QA chỉ cần dùng đúng 1 file này rồi bấm 'Upload Excel (.xlsx)' trên web để tự động đẩy dữ liệu — không cần nhập tay lại.",
+      "Mã Stock & Pattern Name viết IN HOA (hệ thống cũng tự động chuyển IN HOA khi upload).",
+      "Khung giờ chỉ gồm 3 ca: Sáng / Chiều / Tăng ca.",
+      "Cột Mã lỗi hỗ trợ định dạng 'E02 (1), C04 (2)' hoặc nhập lỗi khác. Đạt (OK) không cần chụp ảnh; chỉ Không đạt mới chụp minh chứng trên web.",
+    ],
+  },
+  "lab-unified": {
+    title: "MẪU TRACKING LAB THỐNG NHẤT (3.1 & 3.2) — UPLOAD TỰ ĐỘNG",
+    filename: "Mau_Tracking_LAB_ThongNhat_TBS.xlsx",
+    reportFilename: "BaoCao_ThucTe_LAB_ThongNhat_TBS.xlsx",
+    subtitle: "1 mẫu chuẩn duy nhất cho toàn chuỗi: Hằng/Hải (Test Color/Complete) → Hiệu (Tiến hành test) → Long/Uyên/Hà (KQ & Retest)",
+    headers: ["Ngày", "Hãng", "Loại yêu cầu", "Stock / ID", "SUB#", "Material Name", "Color", "Vendor", "Application", "Loại test", "Lần thứ", "Kết quả", "Cd", "Pb", "Slip Test", "Mã lỗi LAB", "Số thực tế", "Phòng LAB", "Ghi chú"],
+    sampleRows: [
+      ["2026-12-22", "MERRELL", "Test Color", "J038275", "21004551", "CORBETT WP LEATHER", "EARTHEN", "PONY", "Leather Upper", "Test lần đầu", "1", "PENDING", "", "", "", "", "", "Lab 3.1", "Hải gửi thẳng Hiệu test"],
+      ["2026-12-22", "CAT", "Test Complete", "P111271", "14012880", "22MM HY-4884 GORE", "TUFFET", "LỰC THIÊN", "Gore", "Test lần đầu", "1", "PENDING", "", "", "", "", "", "Lab 3.1", "Hằng gửi thẳng Hiệu test"],
+      ["2026-12-22", "SAUCONY", "Test Complete", "S71040-1", "656167", "RIDE MILLENNIUM", "BLACK", "BOCAN", "Whole Shoe", "Retest", "2", "PASS", "PASS", "PASS", "PASS", "", "5.1 / STD:4.5", "Lab 3.2", "Long nhập KQ Prop 65"],
+    ],
+    validations: {
+      2: BRAND_VAL,
+      3: SPEC_VAL,
+      10: STAGE_VAL,
+      12: RES_VAL,
+      13: `"PASS,FAIL,N/A"`,
+      14: `"PASS,FAIL,N/A"`,
+      15: `"PASS,FAIL,N/A"`,
+      18: `"Lab 3.1,Lab 3.2"`,
+    },
+    includeLabFailures: true,
+    guideNotes: [
+      "QUY TRÌNH 3 BƯỚC MỚI (ĐÃ BỎ BƯỚC TÂN CẮT LIỆU): Hằng/Hải → Hiệu tiến hành test → Long/Uyên/Hà nhập kết quả.",
+      "Hằng/Hải upload cột Loại yêu cầu (Test Color / Test Complete / Dùng lại) — để Kết quả trống hoặc PENDING, hệ thống tự chuyển thẳng cho Hiệu.",
+      "Long/Uyên/Hà upload kết quả PASS/FAIL, chọn Loại test (Test lần đầu / Retest), Lần thứ mấy, và Mã lỗi LAB (xem đủ 35 mã ở Sheet 2).",
+    ],
+  },
   "qa-diep": {
     title: "QA CHI TIẾT MÃ GIÀY — CHẶT · IN · ÉP · THÊU",
     filename: "Mau_Tracking_QA_ChiTiet_ChatInEpTheu.xlsx",
@@ -105,21 +161,21 @@ const TEMPLATES: Record<string, TemplateDef> = {
     ],
   },
   "lab-spec": {
-    title: "LAB BƯỚC 1: SPEC KINH DOANH — HẢI (MERRELL) & HẰNG (CAT/SAUCONY)",
+    title: "LAB BƯỚC 1: SPEC KINH DOANH — TEST COLOR / TEST COMPLETE",
     filename: "Mau_Tracking_LAB_Spec_Hai_Hang.xlsx",
     reportFilename: "BaoCao_ThucTe_LAB_Spec_Hai_Hang.xlsx",
-    subtitle: "Test Color (liệu nhắc lại khác màu) · Test Complete (liệu mới) · Dùng lại → Tự chuyển sang Tân cắt liệu",
+    subtitle: "Test Color (liệu nhắc lại khác màu) · Test Complete (liệu mới) · Dùng lại → Chuyển thẳng Hiệu test",
     headers: ["Ngày nhận", "Hãng", "Loại yêu cầu", "Development Team", "Material Name", "Color", "Vendor", "Application", "Material Type", "Submission No.", "Requested Level", "Season", "Trạng thái luồng", "Comment"],
     sampleRows: [
-      ["2026-12-22", "MERRELL", "Test Color", "TBS Merrell PD", "1.2-1.4MM CORBETT WP", "EARTHEN 029-31-10", "PONY", "Leather Upper", "new color", "21004551", "4 - Adult Casual", "SS28", "Chờ Tân cắt liệu", "Additional color"],
-      ["2026-12-22", "CAT", "Test Complete", "62093 TBS CAT PD", "22MM HY-4884 GORE", "TUFFET 16-1106TPG", "LỰC THIÊN", "Gore", "new material", "14012880", "4 - Adult Casual", "SS28", "Chờ Tân cắt liệu", "Test full 3.1"],
+      ["2026-12-22", "MERRELL", "Test Color", "TBS Merrell PD", "1.2-1.4MM CORBETT WP", "EARTHEN 029-31-10", "PONY", "Leather Upper", "new color", "21004551", "4 - Adult Casual", "SS28", "Chờ Hiệu tiến hành test", "Additional color"],
+      ["2026-12-22", "CAT", "Test Complete", "62093 TBS CAT PD", "22MM HY-4884 GORE", "TUFFET 16-1106TPG", "LỰC THIÊN", "Gore", "new material", "14012880", "4 - Adult Casual", "SS28", "Chờ Hiệu tiến hành test", "Test full 3.1"],
     ],
     validations: { 2: BRAND_VAL, 3: SPEC_VAL, 9: `"new material,new color,new color/share,existing,existing/share"` },
     includeLabFailures: true,
     guideNotes: [
-      "Test Color: Liệu nhắc lại nhưng màu mới (chưa test màu đó) → tự động chuyển sang Tân cắt.",
-      "Test Complete: Liệu mới hoàn toàn (test full 3.1 lần đầu) → tự động chuyển sang Tân cắt.",
-      "Dùng lại (REUSE): Đã có ID trên hệ thống / share → đóng gọn, không cần cắt.",
+      "Test Color: Liệu nhắc lại nhưng màu mới → chuyển thẳng sang Hiệu test.",
+      "Test Complete: Liệu mới hoàn toàn → chuyển thẳng sang Hiệu test.",
+      "Dùng lại (REUSE): Đã có ID trên hệ thống / share → đóng gọn.",
     ],
   },
   "lab-tan": {
@@ -366,8 +422,8 @@ export async function GET(req: Request) {
     let dataRows: (string | number)[][] = [];
     if (type.startsWith("qa-")) {
       const ownerId =
-        type === "qa-diep" ? "u-diep" : type === "qa-hien" ? "u-hien" : type === "qa-oai" ? "u-oai" : "u-thoa";
-      const qcList = state.qcInspections.filter((q) => !q.isDeleted && q.createdBy === ownerId);
+        type === "qa-diep" ? "u-diep" : type === "qa-hien" ? "u-hien" : type === "qa-oai" ? "u-oai" : type === "qa-thoa" ? "u-thoa" : null;
+      const qcList = state.qcInspections.filter((q) => !q.isDeleted && (!ownerId || q.createdBy === ownerId));
       const totChecked = qcList.reduce((s, r) => s + r.checkedQty, 0);
       const totPass = qcList.reduce((s, r) => s + r.passedQty, 0);
       const totDef = qcList.reduce((s, r) => s + r.defectiveQty, 0);
@@ -444,7 +500,7 @@ export async function GET(req: Request) {
         "lab-ha": "Nguyễn Thị Thu Hà",
       };
       const filtered =
-        type === "lab-all"
+        type === "lab-all" || type === "lab-unified"
           ? labAll
           : type === "lab-spec"
           ? labAll.filter((t) => t.taskCategory === "SPEC_REVIEW" || t.specTestType)

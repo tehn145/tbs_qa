@@ -271,3 +271,14 @@
   - **Chụp ảnh minh chứng:** bỏ nút `Ảnh Đạt`, **chỉ giữ nút `Chụp ảnh lỗi`** kèm chú thích rõ (*Đạt: không cần chụp hình · Không đạt: chụp minh chứng*).
   - **Bỏ tên cá nhân** (`Điệp`, `Hiền`, `Oai`, `Thoa`) khỏi tiêu đề form, nút chuyển tab Admin và tiêu đề file Excel QA (`/api/export/tracking-template`).
 - **Trạng thái kiểm thử:** PASS (`typecheck` 0 lỗi, `vitest` 6/6, `build` 47/47 routes, API verify E07/E09 + uppercase OK).
+
+## `[2026-12-22]` — Rút gọn LAB thành 3 bước (Bỏ Tân cắt liệu) & Mẫu Tracking Thống Nhất + Upload Excel Tự Động (`v2.5.0`)
+- **Rút gọn quy trình LAB thành 3 bước khép kín (`Hằng/Hải → Hiệu → Long/Uyên/Hà`):**
+  - Bỏ bước cắt liệu của Tân khỏi luồng chính (`WAITING_CUT` tự động remap sang `READY_FOR_TEST` trong `store.ts`).
+  - Hằng/Hải gửi `Test Color` hoặc `Test Complete` → vào thẳng hàng đợi `READY_FOR_TEST` của **Hiệu** (`src/app/api/lab/route.ts`, `src/app/(app)/lab/page.tsx`).
+  - Tài khoản Tân vẫn tồn tại (khớp danh sách nhân sự 15 người) dưới vai trò hỗ trợ ngoài luồng chính.
+- **Thống nhất 1 mẫu Tracking Excel & Upload tự động không cần nhập tay:**
+  - Thêm 2 mẫu chuẩn thống nhất trong `src/app/api/export/tracking-template/route.ts`: **`qa-unified`** (toàn bộ phận QA) và **`lab-unified`** (toàn phòng LAB 3.1/3.2).
+  - Thêm API **`src/app/api/import/tracking/route.ts`** (`POST` multipart `.xlsx`): tự nhận diện dòng tiêu đề cột (tương thích cả mẫu thống nhất lẫn file tracking cũ), tự chuyển **IN HOA**, tự tách mã lỗi, tuân thủ chặt RBAC (`DIRECTOR`/`LAB_MANAGER` Read-only `403`, Hải chỉ Merrell, Hằng chỉ CAT/Saucony, Hiệu luôn `PENDING`), ghi Audit Log.
+  - Thêm component **`src/components/TrackingUploadButton.tsx`** gắn vào `/qc-check`, `/lab`, và `/claims`.
+- **Trạng thái kiểm thử:** **PASS toàn bộ** — `typecheck` (0 lỗi), `vitest` (`6/6`), `build` (`48/48` routes), **E2E Round-Trip 10/10 PASS** (Hải gửi thẳng Hiệu `READY_FOR_TEST`, `waitingCut = 0`, upload tự động `qa-unified` `3/3` dòng, `lab-unified` `3/3` dòng, `claims` `1/1` dòng, chặn Director `403`).

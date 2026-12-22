@@ -140,8 +140,7 @@ export async function GET(req: Request) {
   const allTests = [...state.labTests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   // Pipeline queues (shared strictly with the responsible role!)
-  const waitingCut = allTests.filter((t) => t.workflowStage === "WAITING_CUT");
-  const readyForTest = allTests.filter((t) => t.workflowStage === "READY_FOR_TEST");
+  const readyForTest = allTests.filter((t) => t.workflowStage === "READY_FOR_TEST" || t.workflowStage === "WAITING_CUT");
   const testing = allTests.filter((t) => t.workflowStage === "TESTING");
   const pendingResult = allTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT");
   const pendingRetests = allTests.filter(
@@ -230,8 +229,8 @@ export async function GET(req: Request) {
     facilities,
     staffKpis: canSeeAllLab ? staffKpis : staffKpis.filter((k) => k.userId === session.userId),
     queues: {
-      waitingCut: canSeeAllLab || session.taskScope === "LAB_TAN_CUT" ? waitingCut : [],
-      readyForTest: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" || session.taskScope === "LAB_TAN_CUT" ? readyForTest : [],
+      waitingCut: [],
+      readyForTest: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" || session.taskScope === "LAB_HAI_MERRELL" || session.taskScope === "LAB_HANG_CAT_SAUCONY" ? readyForTest : [],
       testing: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" ? testing : [],
       pendingResult: canSeeAllLab || RESULT_SCOPES.has(session.taskScope || "") || session.taskScope === "LAB_HIEU_SKU" ? pendingResult : [],
     },
@@ -297,7 +296,7 @@ export async function POST(req: Request) {
       workflowStage = "COMPLETED";
       result = "PASS";
     } else {
-      workflowStage = "WAITING_CUT"; // Handed straight to Tân!
+      workflowStage = "READY_FOR_TEST"; // Direct handoff Hằng/Hải -> Hiệu (no cutting queue!)
       result = "PENDING";
     }
   } else if (d.taskCategory === "CUT_MATERIAL") {

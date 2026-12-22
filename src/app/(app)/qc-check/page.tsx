@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { CameraCaptureModal } from "@/components/CameraCaptureModal";
 import { QrScannerModal } from "@/components/QrScannerModal";
+import { TrackingUploadButton } from "@/components/TrackingUploadButton";
 import { currentWorkHourSlot, todayYmd } from "@/lib/format";
 import { enqueueOfflineInspection } from "@/lib/offline-db";
 import type {
@@ -433,11 +434,16 @@ export default function QcCheckPage() {
 
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=template`}
+            href={`/api/export/tracking-template?type=qa-unified&mode=template`}
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
-            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking chung
           </a>
+          <TrackingUploadButton
+            module="QA"
+            label="Upload Excel (.xlsx)"
+            onImported={() => setToast({ type: "ok", msg: "Đã tự động đồng bộ dữ liệu từ file Excel lên hệ thống & Dashboard!" })}
+          />
           <a
             href={`/api/export/tracking-template?type=${meta.templateKey}&mode=report`}
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#ea580c]/30 bg-orange-50 px-3.5 text-xs font-bold text-[#c2410c] hover:bg-orange-100"

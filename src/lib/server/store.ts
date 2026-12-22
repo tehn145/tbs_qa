@@ -98,6 +98,11 @@ export function readStore(): QmsDatabaseState {
             lt.facility = facStr === "LAB_T2_TECH" ? "LAB_31" : "LAB_32";
             dirty = true;
           }
+          // Pipeline simplified: Hằng/Hải -> Hiệu directly (skip Tân cutting step)
+          if (lt.workflowStage === "WAITING_CUT") {
+            lt.workflowStage = "READY_FOR_TEST";
+            dirty = true;
+          }
           if (!lt.workflowStage) {
             lt.workflowStage = lt.result === "FAIL" ? "FAIL_WAIT_RETEST" : lt.result === "PENDING" ? "TESTED_PENDING_RESULT" : "COMPLETED";
             dirty = true;
