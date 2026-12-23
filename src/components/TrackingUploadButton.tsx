@@ -42,7 +42,7 @@ export function TrackingUploadButton({
   label = "Upload Excel (.xlsx)",
   onImported,
 }: {
-  module: "QA" | "LAB" | "PROP65" | "CLAIMS";
+  module: "QA" | "LAB" | "PROP65" | "RSL" | "CLAIMS";
   label?: string;
   onImported?: () => void;
 }) {

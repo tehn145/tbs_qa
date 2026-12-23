@@ -184,7 +184,20 @@ const TEMPLATES: Record<string, TemplateDef> = {
     validations: { 3: `"COMPLETE,WAITING,PENDING,PASS,FAIL"` },
     guideNotes: [
       "Chỉ cần 3 cột chính: SKU/ STOCKS, COLLECTION NAME, STATUS.",
-      "Upload riêng bằng nút 'Upload Prop 65 (.xlsx)' trong tài khoản Long.",
+      "Upload riêng tại trang 'Prop 65 & RSL'.",
+    ],
+  },
+  "lab-rsl": {
+    title: "TRACKING RSL — TEST HÓA CHẤT & AN TOÀN",
+    filename: "Mau_Tracking_RSL_Trong.xlsx",
+    reportFilename: "BaoCao_ThucTe_RSL.xlsx",
+    subtitle: "Mẫu gọn dùng riêng cho báo cáo RSL · Tự thống kê số báo cáo theo ngày",
+    headers: ["SKU/ STOCKS", "COLLECTION NAME", "STATUS", "DATE"],
+    sampleRows: [],
+    validations: { 3: `"COMPLETE,WAITING,PENDING,PASS,FAIL"` },
+    guideNotes: [
+      "Điền hoặc copy-paste dữ liệu RSL vào 4 cột: SKU/ STOCKS, COLLECTION NAME, STATUS, DATE.",
+      "Upload tại trang 'Prop 65 & RSL' (chế độ xem trước trước khi lưu).",
     ],
   },
   "lab-tan": {
@@ -511,7 +524,9 @@ export async function GET(req: Request) {
         type === "lab-all" || type === "lab-unified"
           ? labAll
           : type === "lab-prop65"
-          ? labAll.filter((t) => t.taskCategory === "PROP65_32" || t.poNumber === "PROP65")
+          ? labAll.filter((t) => t.poNumber === "PROP65" || (t.taskCategory === "PROP65_32" && t.poNumber !== "RSL"))
+          : type === "lab-rsl"
+          ? labAll.filter((t) => t.poNumber === "RSL")
           : type === "lab-spec"
           ? labAll.filter((t) => t.taskCategory === "SPEC_REVIEW" || t.specTestType)
           : labAll.filter((t) => {
@@ -549,6 +564,9 @@ export async function GET(req: Request) {
         }
         if (type === "lab-prop65") {
           return [t.styleCode, t.collectionName || t.materialName || "", t.result === "PENDING" ? "WAITING" : t.result];
+        }
+        if (type === "lab-rsl") {
+          return [t.styleCode, t.collectionName || t.materialName || "", t.result === "PENDING" ? "WAITING" : t.result, t.finishedDate || t.testDate];
         }
         if (type === "lab-tan") {
           return [t.materialName || "", t.colorway || "", t.vendor || "", t.application || "", t.materialType || "", t.cutDate || t.testDate];

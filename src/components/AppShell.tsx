@@ -72,6 +72,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
   { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa)) },
   { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "QA_LAB" },
+  { href: "/prop65-rsl", label: "Prop 65 & RSL (Báo cáo riêng)", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.taskScope === "LAB_LONG_PROP65" },
   { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
   { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
   { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
@@ -123,8 +124,10 @@ export function AppShell({
     if (pathname === "/overview" || pathname === "/profile") return;
     if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records"].some((p) => pathname.startsWith(p))) {
       router.replace("/claims");
-    } else if ((user.role === "LAB_MANAGER" || user.role === "QA_LAB") && !pathname.startsWith("/lab")) {
-      router.replace("/lab");
+    } else if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") {
+      const canProp65Rsl = user.role === "LAB_MANAGER" || user.taskScope === "LAB_LONG_PROP65";
+      const allowedLab = pathname.startsWith("/lab") || (canProp65Rsl && pathname.startsWith("/prop65-rsl"));
+      if (!allowedLab) router.replace("/lab");
     } else if (user.role === "QA") {
       const qaForbidden = ["/dashboard", "/rft-realtime", "/six-sigma", "/admin", "/claims", "/lab", "/cap", "/ai-copilot", "/reports", "/cfa-analytics"];
       const nonThoaForbidden = user.taskScope !== "QA_THOA_SAMPLE" ? ["/recycling", "/critical-points", "/cfa-audit"] : [];

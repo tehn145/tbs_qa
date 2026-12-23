@@ -521,16 +521,13 @@ export default function LabPage() {
           {!isReadOnly && (
             <TrackingUploadButton module="LAB" label="Upload Excel (.xlsx)" onImported={load} />
           )}
-          {(activeScope === "LAB_LONG_PROP65" || me?.role === "ADMIN") && (
-            <>
-              <a
-                href="/api/export/tracking-template?type=lab-prop65&mode=template"
-                className="touch-target inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
-              >
-                <FileSpreadsheet className="h-4 w-4 text-indigo-700" /> Mẫu Prop 65 (trống)
-              </a>
-              <TrackingUploadButton module="PROP65" label="Upload Prop 65" onImported={load} />
-            </>
+          {(activeScope === "LAB_LONG_PROP65" || activeScope === "LAB_MANAGER" || me?.role === "ADMIN" || me?.role === "DIRECTOR") && (
+            <a
+              href="/prop65-rsl"
+              className="touch-target inline-flex items-center gap-2 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+            >
+              <FlaskConical className="h-4 w-4 text-indigo-700" /> Mở trang Prop 65 &amp; RSL
+            </a>
           )}
           <a
             href={`/api/export/tracking-template?type=${activeScope === "LAB_LONG_PROP65" ? "lab-prop65" : "lab-unified"}&mode=report`}
@@ -1168,32 +1165,13 @@ export default function LabPage() {
               </div>
 
               {activeScope === "LAB_LONG_PROP65" && (
-                <>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600">Prop 65 — Cd</label>
-                    <select
-                      value={resForm.cdResult}
-                      onChange={(e) => setResForm((p) => ({ ...p, cdResult: e.target.value as "PASS" | "FAIL" | "N/A" }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
-                    >
-                      <option value="PASS">PASS</option>
-                      <option value="FAIL">FAIL</option>
-                      <option value="N/A">N/A</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600">Prop 65 — Pb</label>
-                    <select
-                      value={resForm.pbResult}
-                      onChange={(e) => setResForm((p) => ({ ...p, pbResult: e.target.value as "PASS" | "FAIL" | "N/A" }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
-                    >
-                      <option value="PASS">PASS</option>
-                      <option value="FAIL">FAIL</option>
-                      <option value="N/A">N/A</option>
-                    </select>
-                  </div>
-                </>
+                <div className="col-span-full rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-medium text-indigo-800">
+                  Prop 65 (Cd / Pb) và RSL đã được tách sang mục riêng{" "}
+                  <a href="/prop65-rsl" className="font-bold underline hover:text-indigo-950">
+                    Prop 65 &amp; RSL
+                  </a>
+                  . Ở đây chỉ nhập kết quả chung 3.1 / 3.2.
+                </div>
               )}
 
               {activeScope === "LAB_UYEN_31_SLIP" && (

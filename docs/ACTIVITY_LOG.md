@@ -348,3 +348,13 @@
   - **Anh Vũ (`LAB_MANAGER`):** Xem toàn bộ thông tin & biểu đồ phòng LAB.
   - **Anh Bảo (`CLAIMS_MANAGER`):** Biểu đồ Claims theo mẫu Excel (Charge back USD theo tháng Active/Miễn phạt, Top Style, Quốc gia, Top lỗi) + xem được biểu đồ QA.
   - **Admin & Cô Tâm:** Xem toàn bộ biểu đồ QA/LAB/Claims + **Hiệu suất làm việc trong tuần** của cả 15 nhân sự.
+
+### Ghi chú / Backlog đã hoàn thành (`2026-12-23`)
+- [x] **Tách `Prop 65 (Cd / Pb)` ra khỏi modal "Nhập kết quả LAB" (`src/app/(app)/lab/page.tsx`)** và gom **Prop 65 + RSL** thành trang riêng **`/prop65-rsl`** (`v3.1.0`).
+
+## `[2026-12-23]` — Trang Riêng Báo Cáo Prop 65 & RSL (`v3.1.0`)
+- **Trang mới [prop65-rsl/page.tsx](file:///d:/tbs_qc/src/app/(app)/prop65-rsl/page.tsx) & Menu [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx):**
+  - Chỉ hiển thị cho **Anh Long (`LAB_LONG_PROP65`), Anh Vũ (`LAB_MANAGER`), Admin và Cô Tâm (`DIRECTOR`)**.
+  - 6 thẻ KPI (`Tổng`, `Hôm nay`, `Prop 65`, `RSL`, `PASS/Complete`, `FAIL/Chờ`) + **biểu đồ cột chồng theo ngày (30 ngày gần nhất)** để theo dõi chính xác **1 ngày làm bao nhiêu báo cáo**.
+  - Hỗ trợ **Upload Excel có xem trước** cho cả **`module="PROP65"`** lẫn **`module="RSL"`** ([import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts), [TrackingUploadButton.tsx](file:///d:/tbs_qc/src/components/TrackingUploadButton.tsx)), tải mẫu trắng **`lab-prop65`** / **`lab-rsl`**, xuất báo cáo thực tế và nhập tay nhanh.
+- **Dọn gọn modal chung [lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx):** Gỡ 2 ô `Prop 65 — Cd` & `Prop 65 — Pb` khỏi popup "Nhập kết quả LAB" chung và thay bằng link chuyển sang `/prop65-rsl`.

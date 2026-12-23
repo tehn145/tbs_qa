@@ -283,8 +283,8 @@ export async function POST(req: Request) {
   if (mod === "LAB" && session.role !== "ADMIN" && session.role !== "QA_LAB") {
     return NextResponse.json({ error: "Chỉ nhân sự phòng LAB hoặc Admin được upload file Tracking LAB." }, { status: 403 });
   }
-  if (mod === "PROP65" && session.role !== "ADMIN" && session.taskScope !== "LAB_LONG_PROP65") {
-    return NextResponse.json({ error: "Chỉ Phạm Hoàng Phi Long (Prop 65) hoặc Admin được upload file Prop 65." }, { status: 403 });
+  if ((mod === "PROP65" || mod === "RSL") && session.role !== "ADMIN" && session.taskScope !== "LAB_LONG_PROP65") {
+    return NextResponse.json({ error: "Chỉ Phạm Hoàng Phi Long (Prop 65 / RSL) hoặc Admin được upload file này." }, { status: 403 });
   }
   if (mod === "CLAIMS" && session.role !== "ADMIN" && session.role !== "CLAIMS_MANAGER") {
     return NextResponse.json({ error: "Chỉ phụ trách Claims hoặc Admin được upload file Claims." }, { status: 403 });
@@ -301,7 +301,7 @@ export async function POST(req: Request) {
   const headerKeywords =
     mod === "CLAIMS"
       ? ["claim no", "style", "sap", "tbs no", "charge back"]
-      : mod === "PROP65"
+      : mod === "PROP65" || mod === "RSL"
       ? ["sku", "stock", "collection", "status"]
       : mod === "LAB"
       ? ["material", "meterial", "ngay cat", "colors", "vendor", "application", "ten vt", "ten vat tu", "stock", "sku", "lab id", "so lab", "submission", "brand", "hang", "comment", "bonding", "result", "ket qua", "model name", "outsole", "sole name", "ma de", "color", "id"]
@@ -494,8 +494,11 @@ export async function POST(req: Request) {
         };
         state.qcInspections.unshift(rec);
       }
-    } else if (mod === "PROP65") {
-      // Strictly pulls Stock, Collection Name, Status from Long's real Prop 65 Excel!
+    } else if (mod === "PROP65" || mod === "RSL") {
+      // Strictly pulls Stock, Collection Name, Status from Long's real Prop 65 / RSL Excel!
+      const isRsl = mod === "RSL";
+      const tagLabel = isRsl ? "RSL" : "Prop 65";
+      const tagPo = isRsl ? "RSL" : "PROP65";
       const cStock = findCol(normHeaders, ["sku/ stocks", "sku", "stock"]);
       const cCollection = findCol(normHeaders, ["collection name", "collection"]);
       const cStatus = findCol(normHeaders, ["status"]);
@@ -508,7 +511,7 @@ export async function POST(req: Request) {
 
       const existingKeys = new Set(
         state.labTests
-          .filter((t) => t.taskCategory === "PROP65_32" || t.poNumber === "PROP65")
+          .filter((t) => t.poNumber === tagPo)
           .map((t) => `${t.styleCode}|${(t.collectionName || "").toUpperCase()}`)
       );
 
@@ -566,7 +569,7 @@ export async function POST(req: Request) {
           materialName: collectionName || stock,
           styleCode: stock,
           colorway: "STD",
-          poNumber: "PROP65",
+          poNumber: tagPo,
           samplesTested: 1,
           samplesFailed: result === "FAIL" ? 1 : 0,
           result,
@@ -574,7 +577,7 @@ export async function POST(req: Request) {
           isFinalPass: result === "PASS",
           resultByName: result !== "PENDING" ? actor.fullName : undefined,
           finishedDate: result !== "PENDING" ? testDate : undefined,
-          conditionSummary: `Prop 65 | Collection: ${collectionName || "—"} | Status: ${statusText || "WAITING"}`,
+          conditionSummary: `${tagLabel} | Collection: ${collectionName || "—"} | Status: ${statusText || "WAITING"}`,
           testerName: actor.fullName,
           createdBy: actor.id,
           createdBySnap: actor,
@@ -903,7 +906,7 @@ export async function POST(req: Request) {
 
   if (isPreview) {
     const columns =
-      mod === "PROP65"
+      mod === "PROP65" || mod === "RSL"
         ? [
             { key: "stock", label: "SKU / Stock" },
             { key: "collection", label: "Collection Name" },
@@ -954,7 +957,7 @@ export async function POST(req: Request) {
   }
 
   appendAuditLog(state, {
-    entityType: mod === "LAB" || mod === "PROP65" ? "LAB" : mod === "CLAIMS" ? "CLAIM" : "QC",
+    entityType: mod === "LAB" || mod === "PROP65" || mod === "RSL" ? "LAB" : mod === "CLAIMS" ? "CLAIM" : "QC",
     entityId: `import_${mod}_${Date.now()}`,
     action: "CREATE",
     actorId: actor.id,
