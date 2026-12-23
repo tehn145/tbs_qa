@@ -139,11 +139,18 @@ export async function GET(req: Request) {
 
   const allTests = [...state.labTests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  // Pipeline queues (shared strictly with the responsible role!)
-  const readyForTest = allTests.filter((t) => t.workflowStage === "READY_FOR_TEST" || t.workflowStage === "WAITING_CUT");
-  const testing = allTests.filter((t) => t.workflowStage === "TESTING");
-  const pendingResult = allTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT" || t.workflowStage === "TESTING");
-  const pendingRetests = allTests.filter(
+  // Pipeline queues (strictly exclude Tân cutting, Prop 65, and RSL standalone logs!)
+  const flowTests = allTests.filter(
+    (t) =>
+      t.taskCategory !== "CUT_MATERIAL" &&
+      t.poNumber !== "TAN_CUT" &&
+      t.poNumber !== "PROP65" &&
+      t.poNumber !== "RSL"
+  );
+  const readyForTest = flowTests.filter((t) => t.workflowStage === "READY_FOR_TEST" || t.workflowStage === "WAITING_CUT");
+  const testing = flowTests.filter((t) => t.workflowStage === "TESTING");
+  const pendingResult = flowTests.filter((t) => t.workflowStage === "TESTED_PENDING_RESULT" || t.workflowStage === "TESTING");
+  const pendingRetests = flowTests.filter(
     (t) =>
       (t.workflowStage === "FAIL_WAIT_RETEST" || (t.result === "FAIL" && !t.isFinalPass)) &&
       t.result === "FAIL" &&
@@ -230,13 +237,21 @@ export async function GET(req: Request) {
     staffKpis: canSeeAllLab ? staffKpis : staffKpis.filter((k) => k.userId === session.userId),
     queues: {
       waitingCut: [],
-      readyForTest: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" || session.taskScope === "LAB_HAI_MERRELL" || session.taskScope === "LAB_HANG_CAT_SAUCONY" ? readyForTest : [],
-      testing: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" ? testing : [],
+      readyForTest:
+        canSeeAllLab ||
+        session.taskScope === "LAB_HIEU_SKU" ||
+        session.taskScope === "LAB_HAI_MERRELL" ||
+        session.taskScope === "LAB_HANG_CAT_SAUCONY" ||
+        RESULT_SCOPES.has(session.taskScope || "")
+          ? readyForTest
+          : [],
+      testing: canSeeAllLab || session.taskScope === "LAB_HIEU_SKU" || RESULT_SCOPES.has(session.taskScope || "") ? testing : [],
       pendingResult: canSeeAllLab || RESULT_SCOPES.has(session.taskScope || "") || session.taskScope === "LAB_HIEU_SKU" ? pendingResult : [],
     },
-    pendingRetests: canSeeAllLab
-      ? pendingRetests
-      : pendingRetests.filter((r) => r.createdBy === session.userId || r.resultByName === session.fullName),
+    pendingRetests:
+      canSeeAllLab || RESULT_SCOPES.has(session.taskScope || "")
+        ? pendingRetests
+        : pendingRetests.filter((r) => r.createdBy === session.userId || r.resultByName === session.fullName),
     canSeeAllLab,
   });
 }
@@ -300,8 +315,9 @@ export async function POST(req: Request) {
       result = "PENDING";
     }
   } else if (d.taskCategory === "CUT_MATERIAL") {
-    workflowStage = "READY_FOR_TEST"; // Handed straight to Hiệu!
-    result = "PENDING";
+    // Tân cutting is stored standalone like Prop 65 / RSL — NEVER pushed into LAB test queue!
+    workflowStage = "COMPLETED";
+    result = "PASS";
   } else if (d.taskCategory === "TEST_EXECUTION") {
     workflowStage = "TESTED_PENDING_RESULT"; // Hiệu NEVER enters PASS/FAIL!
     result = "PENDING";

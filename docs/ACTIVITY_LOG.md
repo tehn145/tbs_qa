@@ -358,3 +358,14 @@
   - 6 thẻ KPI (`Tổng`, `Hôm nay`, `Prop 65`, `RSL`, `PASS/Complete`, `FAIL/Chờ`) + **biểu đồ cột chồng theo ngày (30 ngày gần nhất)** để theo dõi chính xác **1 ngày làm bao nhiêu báo cáo**.
   - Hỗ trợ **Upload Excel có xem trước** cho cả **`module="PROP65"`** lẫn **`module="RSL"`** ([import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts), [TrackingUploadButton.tsx](file:///d:/tbs_qc/src/components/TrackingUploadButton.tsx)), tải mẫu trắng **`lab-prop65`** / **`lab-rsl`**, xuất báo cáo thực tế và nhập tay nhanh.
 - **Dọn gọn modal chung [lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx):** Gỡ 2 ô `Prop 65 — Cd` & `Prop 65 — Pb` khỏi popup "Nhập kết quả LAB" chung và thay bằng link chuyển sang `/prop65-rsl`.
+
+## `[2026-12-23]` — Admin Xóa Hàng Loạt theo Mục/Ngày, Tách Hẳn Tân, Đồng Bộ Quyền Uyên=Hà & Đổi Đơn Vị Kiểm Da sang `Feet` (`v3.2.0`)
+- **Admin xóa dữ liệu hàng loạt ([bulk-delete/route.ts](file:///d:/tbs_qc/src/app/api/admin/bulk-delete/route.ts) + [admin/page.tsx](file:///d:/tbs_qc/src/app/(app)/admin/page.tsx)):**
+  - Chọn từng mục (`QA`, `LAB_ALL`, `LAB_FLOW`, `PROP65`, `RSL`, `TAN_CUT`, `CLAIMS`, `CFA`, `CAP`, `RECYCLE`, `ALL`) và tùy chọn khoảng ngày `Từ ngày → Đến ngày` (để trống = xóa toàn bộ mục đó).
+  - Xóa được **mọi trạng thái** (kể cả mẫu đang test, chờ kết quả, Retest), có nút **`Kiểm tra số lượng sẽ xóa`** (dry-run), ghi Audit Log `SOFT_DELETE` và đồng bộ thẳng lên Supabase.
+- **Tách hẳn Tân cắt liệu khỏi luồng LAB Test ([api/lab/route.ts](file:///d:/tbs_qc/src/app/api/lab/route.ts), [import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)):**
+  - Ghi nhận của chị Tân lưu riêng (`poNumber = "TAN_CUT"`, `workflowStage = "COMPLETED"`, `result = "PASS"`), **tuyệt đối không đẩy sang hàng đợi test của Hiệu/Uyên/Hà/Long**.
+- **Đồng bộ quyền truy cập LAB của chị Uyên giống chị Hà ([api/lab/route.ts](file:///d:/tbs_qc/src/app/api/lab/route.ts)):**
+  - Toàn bộ `RESULT_SCOPES` (`Uyên`, `Hà`, `Long`) cùng truy cập đầy đủ các hàng đợi `readyForTest`, `testing`, `pendingResult`, `pendingRetests` của luồng 3.1/3.2 (đã lọc bỏ `TAN_CUT`, `PROP65`, `RSL`).
+- **Đổi đơn vị kiểm da từ `Mét / Yard` sang `Feet` ([qms.ts](file:///d:/tbs_qc/src/types/qms.ts), [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx), [import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)):**
+  - `UNIT_LABELS.MET = "Feet"`, dropdown hiển thị `Feet`, import Excel tự nhận diện `feet` / `ft` / `sqft` / `sf`.

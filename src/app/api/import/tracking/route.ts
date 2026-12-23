@@ -73,7 +73,7 @@ function mapShift(raw: string): "Sáng" | "Chiều" | "Tăng ca" {
 function mapUnit(raw: string): InspectionUnit {
   const s = stripAccents(raw);
   if (s.includes("tam")) return "TAM";
-  if (s.includes("met") || s.includes("yard")) return "MET";
+  if (s.includes("feet") || s.includes("sqft") || s === "ft" || s === "sf" || s.includes("met") || s.includes("yard")) return "MET";
   if (s.includes("chiec")) return "CHIEC";
   if (s.includes("chi tiet")) return "CHI_TIET";
   return "DOI";
@@ -704,7 +704,11 @@ export async function POST(req: Request) {
         let result: LabResultValue = "PENDING";
         let workflowStage: LabWorkflowStage = "READY_FOR_TEST";
 
-        if (session.taskScope === "LAB_HAI_MERRELL" || session.taskScope === "LAB_HANG_CAT_SAUCONY") {
+        if (session.taskScope === "LAB_TAN_CUT") {
+          // Tân cutting is stored standalone like Prop 65 / RSL — NEVER pushed to Hiệu/LAB test!
+          result = "PASS";
+          workflowStage = "COMPLETED";
+        } else if (session.taskScope === "LAB_HAI_MERRELL" || session.taskScope === "LAB_HANG_CAT_SAUCONY") {
           result = specTestType === "REUSE" ? "PASS" : "PENDING";
           workflowStage = specTestType === "REUSE" ? "COMPLETED" : "READY_FOR_TEST";
         } else if (session.taskScope === "LAB_HIEU_SKU") {
@@ -784,7 +788,7 @@ export async function POST(req: Request) {
           finishedDate: result !== "PENDING" ? testDate : undefined,
           styleCode: styleVal,
           colorway: colorVal,
-          poNumber: getCell(row, cSub).toUpperCase() || "EXCEL-IMPORT",
+          poNumber: session.taskScope === "LAB_TAN_CUT" ? "TAN_CUT" : getCell(row, cSub).toUpperCase() || "EXCEL-IMPORT",
           samplesTested: 1,
           samplesFailed: result === "FAIL" ? 1 : 0,
           result,

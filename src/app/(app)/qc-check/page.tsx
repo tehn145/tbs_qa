@@ -610,7 +610,7 @@ export default function QcCheckPage() {
               {viewMode === "QA_OAI_MATERIAL" ? (
                 <>
                   <option value="TAM">Tấm</option>
-                  <option value="MET">Mét / Yard</option>
+                  <option value="MET">Feet</option>
                   <option value="CHI_TIET">Chi tiết</option>
                 </>
               ) : viewMode === "QA_HIEN_CFM" ? (

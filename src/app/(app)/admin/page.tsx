@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Download, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
 import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
@@ -32,6 +32,64 @@ export default function AdminPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [master, setMaster] = useState<MasterDataBundle | null>(null);
   const [actorFilter, setActorFilter] = useState("ALL");
+
+  // Admin Bulk Delete by Module & Date
+  const [delTarget, setDelTarget] = useState("LAB_FLOW");
+  const [delFrom, setDelFrom] = useState("");
+  const [delTo, setDelTo] = useState("");
+  const [delPreview, setDelPreview] = useState<{ matchedCount: number; label: string; breakdown: Record<string, number> } | null>(null);
+  const [delBusy, setDelBusy] = useState(false);
+  const [delMsg, setDelMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const checkBulkDelete = async () => {
+    setDelBusy(true);
+    setDelMsg(null);
+    setDelPreview(null);
+    try {
+      const res = await fetch("/api/admin/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: delTarget, fromDate: delFrom, toDate: delTo, dryRun: true }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDelMsg({ ok: false, text: json.error || "Không kiểm tra được dữ liệu." });
+        return;
+      }
+      setDelPreview(json);
+    } finally {
+      setDelBusy(false);
+    }
+  };
+
+  const executeBulkDelete = async () => {
+    const rangeLabel = delFrom || delTo ? `${delFrom || "đầu"} → ${delTo || "nay"}` : "TẤT CẢ NGÀY";
+    const ok = window.confirm(
+      `CẢNH BÁO: Bạn chắc chắn muốn XÓA SẠCH mục đã chọn (${rangeLabel})?\nBao gồm cả phiếu đang test, đang chờ kết quả. Thao tác sẽ đồng bộ thẳng lên Supabase!`
+    );
+    if (!ok) return;
+    setDelBusy(true);
+    setDelMsg(null);
+    try {
+      const res = await fetch("/api/admin/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: delTarget, fromDate: delFrom, toDate: delTo, dryRun: false }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDelMsg({ ok: false, text: json.error || "Không xóa được dữ liệu." });
+        return;
+      }
+      setDelPreview(null);
+      setDelMsg({
+        ok: true,
+        text: `Đã xóa ${json.deletedCount} bản ghi (${json.label}) và đồng bộ Supabase thành công!`,
+      });
+    } finally {
+      setDelBusy(false);
+    }
+  };
 
   const [newUser, setNewUser] = useState({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" as UserRole });
   const [feedback, setFeedback] = useState("");
@@ -348,6 +406,109 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Admin-only Bulk Delete Panel (by module & date, including pending/in-progress!) */}
+      {me?.role === "ADMIN" && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-5 shadow-xs">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display flex items-center gap-2 text-base font-bold text-rose-900">
+                <Trash2 className="h-5 w-5 text-rose-600" />
+                Dọn / Xóa dữ liệu hàng loạt theo mục &amp; ngày (Chỉ Admin)
+              </h2>
+              <p className="text-xs text-rose-800/80">
+                Xóa được tất cả trạng thái — kể cả mẫu đang test, chờ kết quả, Prop 65, RSL, Tân cắt liệu. Để trống ngày để xóa toàn bộ mục đó.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-4">
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-[11px] font-bold text-slate-700">Mục cần xóa</label>
+              <select
+                value={delTarget}
+                onChange={(e) => {
+                  setDelTarget(e.target.value);
+                  setDelPreview(null);
+                }}
+                className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+              >
+                <option value="QA">QA — Tất cả phiếu kiểm QA</option>
+                <option value="LAB_ALL">LAB — Tất cả (gồm đang test, chờ KQ, Prop 65, RSL, Tân)</option>
+                <option value="LAB_FLOW">LAB — Chỉ luồng 3.1 / 3.2 (gồm đang test &amp; chờ KQ)</option>
+                <option value="PROP65">Prop 65 — Báo cáo Prop 65</option>
+                <option value="RSL">RSL — Báo cáo RSL</option>
+                <option value="TAN_CUT">Tân — Ghi nhận cắt liệu</option>
+                <option value="CLAIMS">Claims — Khách hàng</option>
+                <option value="CFA">CFA — Phiếu kiểm hàng AQL</option>
+                <option value="CAP">CAP — Báo cáo CAP</option>
+                <option value="RECYCLE">Tái chế — Tổng hợp tái chế</option>
+                <option value="ALL">⚠️ TOÀN BỘ dữ liệu giao dịch (giữ nguyên 15 tài khoản &amp; mã lỗi)</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-slate-700">Từ ngày (tùy chọn)</label>
+              <input
+                type="date"
+                value={delFrom}
+                onChange={(e) => {
+                  setDelFrom(e.target.value);
+                  setDelPreview(null);
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-slate-700">Đến ngày (tùy chọn)</label>
+              <input
+                type="date"
+                value={delTo}
+                onChange={(e) => {
+                  setDelTo(e.target.value);
+                  setDelPreview(null);
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={delBusy}
+              onClick={checkBulkDelete}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Kiểm tra số lượng sẽ xóa
+            </button>
+            <button
+              type="button"
+              disabled={delBusy}
+              onClick={executeBulkDelete}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Xóa dữ liệu đã chọn
+            </button>
+            {delPreview && (
+              <span className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900">
+                Tìm thấy {delPreview.matchedCount} bản ghi khớp ({Object.entries(delPreview.breakdown).map(([k, v]) => `${k}: ${v}`).join(" · ") || "0"})
+              </span>
+            )}
+          </div>
+
+          {delMsg && (
+            <div
+              className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                delMsg.ok
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-100 text-rose-800"
+              }`}
+            >
+              {delMsg.text}
+            </div>
+          )}
         </div>
       )}
     </div>

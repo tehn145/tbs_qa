@@ -629,7 +629,7 @@ export const UNIT_LABELS: Record<InspectionUnit, string> = {
   CHIEC: "Chiếc",
   CHI_TIET: "Chi tiết",
   TAM: "Tấm",
-  MET: "Mét / Yard",
+  MET: "Feet",
 };
 
 export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
