@@ -369,3 +369,17 @@
   - Toàn bộ `RESULT_SCOPES` (`Uyên`, `Hà`, `Long`) cùng truy cập đầy đủ các hàng đợi `readyForTest`, `testing`, `pendingResult`, `pendingRetests` của luồng 3.1/3.2 (đã lọc bỏ `TAN_CUT`, `PROP65`, `RSL`).
 - **Đổi đơn vị kiểm da từ `Mét / Yard` sang `Feet` ([qms.ts](file:///d:/tbs_qc/src/types/qms.ts), [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx), [import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)):**
   - `UNIT_LABELS.MET = "Feet"`, dropdown hiển thị `Feet`, import Excel tự nhận diện `feet` / `ft` / `sqft` / `sf`.
+
+## `[2026-12-23]` — Mẫu Tracking QA có Dropdown Mã Lỗi (Oai / Điệp / Hiền) & Bổ Sung Ảnh Lỗi Sau (`v3.3.0`)
+- **3 Mẫu Excel trắng có ô thả chọn Mã lỗi ([tracking-template/route.ts](file:///d:/tbs_qc/src/app/api/export/tracking-template/route.ts), [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx)):**
+  - `qa-oai`: dropdown `V01–V20` + ĐVT có `Feet`.
+  - `qa-diep`: dropdown `C01–C20` & `I01–I21`.
+  - `qa-hien`: dropdown `E01–E09` (`E07: Khác màu`, `E09: Khác màu đế`).
+  - Dùng Data Validation trỏ trực tiếp sang vùng ô Sheet 2 (`'Hướng dẫn & Mã lỗi'!$A$...:$A$...`, áp dụng 150 dòng) nên không bao giờ bị giới hạn 255 ký tự trong Excel.
+  - Nút tải trên `/qc-check` tự tải đúng mẫu tương ứng từng người (`Tải Mẫu Tracking (Dropdown lỗi)`).
+- **Bổ sung ảnh lỗi sau khi Upload Excel ([qc/[id]/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/route.ts), [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx)):**
+  - Chỉ phiếu có `SL Lỗi > 0` và chưa có ảnh mới hiện nhãn cam **`Cần ảnh lỗi`**.
+  - Thêm nút **`+ Bổ sung ảnh lỗi`** trong modal chi tiết `/records` (tự nén JPEG, chọn nhiều ảnh từ máy/camera, ghi Audit Log `UPLOAD_PHOTO`, **không làm tăng cờ sửa phiếu bất thường**).
+- **Tinh chỉnh `v3.3.1`:**
+  - **Chị Tân (`LAB_TAN_CUT`):** Chuyển hẳn sang trang **`/prop65-rsl`** (mục `Prop 65 · RSL · Cắt liệu (Tân)` trên [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx)) với **tab riêng `Cắt liệu (Tân)`**, **biểu đồ cắt liệu theo ngày riêng**, 3 thẻ KPI, form nhập nhanh, nút tải mẫu `lab-tan` 6 cột trống & `Upload Cắt liệu` — **tách biệt hoàn toàn khỏi `/lab`**.
+  - **Anh Oai (`QA_OAI_MATERIAL`):** Đổi nhãn **`Mã Stock`** → **`Mã SAP`**, **`Pattern Name`** → **`Tên vật tư`** trên [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx), mẫu Excel `qa-oai` ([tracking-template/route.ts](file:///d:/tbs_qc/src/app/api/export/tracking-template/route.ts)) và tự động nhận diện khi upload ([import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)).

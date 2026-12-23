@@ -92,8 +92,8 @@ const VIEW_META: Record<
     defaultWorkshop: "ws-input",
     defaultUnit: "TAM",
     defaultType: "INPUT_AUDIT",
-    styleLabel: "Mã Stock / Mã vật tư",
-    stylePlaceholder: "VD: 1.4-1.6MM SUEDE",
+    styleLabel: "Mã SAP",
+    stylePlaceholder: "VD: 10045821 / SUEDE-01",
   },
   QA_THOA_SAMPLE: {
     title: "Kiểm Mẫu · Mũ · Đế · Gò · Thành phẩm",
@@ -434,10 +434,10 @@ export default function QcCheckPage() {
 
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/export/tracking-template?type=qa-unified&mode=template`}
+            href={`/api/export/tracking-template?type=${meta.templateKey}&mode=template`}
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-[#008744]/30 bg-[#ecfdf5] px-3.5 text-xs font-bold text-[#065f46] hover:bg-[#d1fae5]"
           >
-            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking chung
+            <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Tải Mẫu Tracking (Dropdown lỗi)
           </a>
           <TrackingUploadButton
             module="QA"
@@ -573,12 +573,14 @@ export default function QcCheckPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Pattern Name (IN HOA)</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              {viewMode === "QA_OAI_MATERIAL" ? "Tên vật tư (IN HOA)" : "Pattern Name (IN HOA)"}
+            </label>
             <input
               value={patternName}
               onChange={(e) => setPatternName(e.target.value.toUpperCase())}
               disabled={started}
-              placeholder="VD: MOAB 3 MID WP"
+              placeholder={viewMode === "QA_OAI_MATERIAL" ? "VD: DA SUEDE BLACK 1.4-1.6MM" : "VD: MOAB 3 MID WP"}
               className="touch-target h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold uppercase outline-none focus:border-[#008744] disabled:bg-slate-50"
             />
           </div>

@@ -3,11 +3,20 @@ import { z } from "zod";
 import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 
+const AddPhotoSchema = z.object({
+  id: z.string(),
+  defectCodeId: z.string().optional(),
+  dataUrl: z.string().min(20),
+  watermarkText: z.string().default(""),
+  capturedAt: z.string().default(() => new Date().toISOString()),
+});
+
 const PatchQcSchema = z.object({
   passedQty: z.number().int().min(0).optional(),
   defectiveQty: z.number().int().min(0).optional(),
   notes: z.string().optional(),
-  reason: z.string().min(3, "Bắt buộc nhập lý do chỉnh sửa (tối thiểu 3 ký tự)"),
+  addPhotos: z.array(AddPhotoSchema).optional(),
+  reason: z.string().optional(),
 });
 
 const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
@@ -62,6 +71,58 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     );
   }
 
+  const hasNewPhotos = Array.isArray(parsed.data.addPhotos) && parsed.data.addPhotos.length > 0;
+  const effectiveReason = (parsed.data.reason || "").trim() || (hasNewPhotos ? "Bổ sung ảnh minh chứng lỗi sau khi upload Excel" : "");
+  if (effectiveReason.length < 3) {
+    return NextResponse.json({ error: "Bắt buộc nhập lý do chỉnh sửa (tối thiểu 3 ký tự)." }, { status: 400 });
+  }
+
+  // Photo-only append flow: do NOT mutate defect counts or flag as suspicious edit!
+  if (
+    hasNewPhotos &&
+    parsed.data.passedQty === undefined &&
+    parsed.data.defectiveQty === undefined &&
+    parsed.data.notes === undefined
+  ) {
+    const actor = toActorSnapshot(session);
+    const nowPhotoIso = new Date().toISOString();
+    const wsName = state.workshops.find((w) => w.id === record.workshopId)?.name || record.zoneName || "QA";
+    const lnName = state.lines.find((l) => l.id === record.lineId)?.name || "";
+    const incoming = parsed.data.addPhotos!.map((p) => ({
+      id: p.id,
+      defectCodeId: p.defectCodeId,
+      dataUrl: p.dataUrl,
+      watermark: {
+        timestamp: p.capturedAt || nowPhotoIso,
+        styleCode: record.styleCode,
+        refCode: record.docNo,
+        workshopName: wsName,
+        lineName: lnName,
+        qcName: actor.fullName,
+      },
+      sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
+      uploadedAt: p.capturedAt || nowPhotoIso,
+    }));
+    record.photos = [...record.photos, ...incoming];
+    record.updatedBy = session.userId;
+    record.updatedAt = new Date().toISOString();
+
+    appendAuditLog(state, {
+      entityType: "QC",
+      entityId: record.id,
+      action: "UPLOAD_PHOTO",
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      afterData: { addedPhotos: incoming.length, totalPhotos: record.photos.length },
+      reason: `Bổ sung ${incoming.length} ảnh minh chứng lỗi cho phiếu ${record.docNo}`,
+    });
+
+    persistStore(state);
+    await waitForCloudFlush();
+    return NextResponse.json({ record });
+  }
+
   const before = {
     passedQty: record.passedQty,
     defectiveQty: record.defectiveQty,
@@ -80,7 +141,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     before,
     { passedQty: nextPassed, defectiveQty: nextDef, rftPct: nextRft, notes: nextNotes },
     actor,
-    parsed.data.reason
+    effectiveReason
   );
 
   // Flag suspicious edit if edited > 2h after creation OR defectiveQty reduced OR edited >= 2 times
@@ -92,6 +153,29 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   record.checkedQty = nextChecked;
   record.rftPct = nextRft;
   record.notes = nextNotes;
+  if (hasNewPhotos) {
+    const nowPhotoIso = new Date().toISOString();
+    const wsName = state.workshops.find((w) => w.id === record.workshopId)?.name || record.zoneName || "QA";
+    const lnName = state.lines.find((l) => l.id === record.lineId)?.name || "";
+    record.photos = [
+      ...record.photos,
+      ...parsed.data.addPhotos!.map((p) => ({
+        id: p.id,
+        defectCodeId: p.defectCodeId,
+        dataUrl: p.dataUrl,
+        watermark: {
+          timestamp: p.capturedAt || nowPhotoIso,
+          styleCode: record.styleCode,
+          refCode: record.docNo,
+          workshopName: wsName,
+          lineName: lnName,
+          qcName: actor.fullName,
+        },
+        sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
+        uploadedAt: p.capturedAt || nowPhotoIso,
+      })),
+    ];
+  }
   record.updatedBy = session.userId;
   record.updatedAt = new Date().toISOString();
   record.editHistory.push(diff);
@@ -104,7 +188,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       severity: "WARNING",
       workshopId: record.workshopId,
       lineId: record.lineId,
-      message: `Cảnh báo chỉnh sửa: ${actor.fullName} vừa giảm số đôi lỗi phiếu ${record.docNo} (${before.defectiveQty} → ${nextDef}). Lý do: ${parsed.data.reason}`,
+      message: `Cảnh báo chỉnh sửa: ${actor.fullName} vừa giảm số đôi lỗi phiếu ${record.docNo} (${before.defectiveQty} → ${nextDef}). Lý do: ${effectiveReason}`,
       isResolved: false,
       createdAt: new Date().toISOString(),
     });
@@ -119,7 +203,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     actorRole: actor.role,
     beforeData: before,
     afterData: { passedQty: nextPassed, defectiveQty: nextDef, rftPct: nextRft, notes: nextNotes },
-    reason: parsed.data.reason,
+    reason: effectiveReason,
   });
 
   persistStore(state);

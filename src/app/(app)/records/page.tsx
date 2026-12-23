@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Eye, FolderKanban, History, Lock, Printer, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Camera, Download, Eye, FolderKanban, History, Lock, Printer, Search, Trash2, X } from "lucide-react";
 import { formatDateTimeVi, formatDateVi, formatPct, todayYmd } from "@/lib/format";
 import type { CfaInspection, MasterDataBundle, QcInspection, SafeUser } from "@/types/qms";
 
@@ -110,6 +110,68 @@ export default function RecordsPage() {
     }
     if (selectedQc?.id === id) setSelectedQc(null);
     load();
+  };
+
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const compressImageToDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("read-error"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("img-error"));
+        img.onload = () => {
+          const maxW = 1024;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(String(reader.result));
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleUploadDefectPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!selectedQc || files.length === 0) return;
+    setUploadingPhoto(true);
+    setEditMsg("");
+    try {
+      const addPhotos = [];
+      for (const f of files.slice(0, 6)) {
+        const dataUrl = await compressImageToDataUrl(f);
+        addPhotos.push({
+          id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          dataUrl,
+          watermarkText: `${selectedQc.styleCode} · ${user?.fullName || "QA"} · ${new Date().toLocaleString("vi-VN")}`,
+          capturedAt: new Date().toISOString(),
+        });
+      }
+      const res = await fetch(`/api/inspections/qc/${selectedQc.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addPhotos, reason: "Bổ sung ảnh minh chứng lỗi sau khi upload Excel" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setEditMsg(json.error || "Không tải được ảnh lỗi.");
+        return;
+      }
+      setSelectedQc(json.record);
+      setEditMsg(`Đã bổ sung ${addPhotos.length} ảnh minh chứng lỗi!`);
+      load();
+    } catch {
+      setEditMsg("Lỗi nén/tải ảnh minh chứng.");
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const today = todayYmd();
@@ -245,6 +307,11 @@ export default function RecordsPage() {
                       ) : (
                         <span className="text-[10px] font-semibold text-[#008744]">Sửa được ({remainingEditHours(r.createdAt).toFixed(0)}h)</span>
                       )}
+                      {r.defectiveQty > 0 && r.photos.length === 0 && (
+                        <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-[#c2410c]">
+                          <Camera className="h-2.5 w-2.5" /> Cần ảnh lỗi
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <div className="inline-flex items-center gap-1">
@@ -353,16 +420,45 @@ export default function RecordsPage() {
               </div>
             )}
 
-            {selectedQc.photos.length > 0 && (
-              <div className="mt-4">
-                <div className="mb-1.5 text-xs font-bold text-slate-700">Ảnh minh chứng (bấm để phóng to)</div>
+            <div className="mt-4">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-700">
+                  Ảnh minh chứng lỗi ({selectedQc.photos.length})
+                  {selectedQc.defectiveQty > 0 && selectedQc.photos.length === 0 && (
+                    <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-[#c2410c]">
+                      Cần bổ sung ảnh
+                    </span>
+                  )}
+                </div>
+                {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id && !isLocked24h(selectedQc.createdAt))) && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-[#c2410c] hover:bg-orange-100">
+                    <Camera className="h-3.5 w-3.5" />
+                    {uploadingPhoto ? "Đang tải ảnh..." : "+ Bổ sung ảnh lỗi"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploadingPhoto}
+                      onChange={handleUploadDefectPhotos}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+              {selectedQc.photos.length > 0 ? (
                 <div className="grid grid-cols-3 gap-2">
                   {selectedQc.photos.map((p) => (
                     <img key={p.id} src={p.dataUrl} alt="evidence" onClick={() => setLightbox(p.dataUrl)} className="h-24 w-full cursor-pointer rounded-xl object-cover ring-1 ring-slate-200 hover:ring-blue-500" />
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-500">
+                  {selectedQc.defectiveQty > 0
+                    ? "Phiếu có lỗi — bấm '+ Bổ sung ảnh lỗi' để tải ảnh minh chứng từ máy hoặc camera."
+                    : "Phiếu đạt (0 lỗi) — không cần chụp hình."}
+                </div>
+              )}
+            </div>
 
             {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id)) && (
               isLocked24h(selectedQc.createdAt) && user?.role !== "ADMIN" ? (

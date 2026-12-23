@@ -17,6 +17,7 @@ interface TemplateDef {
   headers: string[];
   sampleRows: string[][];
   validations?: Record<number, string>; // 1-based column index -> "A,B,C"
+  defectCol?: number; // 1-based column index -> Excel dropdown linked to Sheet 2 defect list!
   defectCategoryFilter?: string[]; // defect category IDs for Sheet 2 reference
   includeLabFailures?: boolean;
   guideNotes: string[];
@@ -24,7 +25,7 @@ interface TemplateDef {
 
 const QA_ZONES_VAL = `"Đầu vào,Chặt,In,Ép,Thêu,Giày CFM (Conform),Mũ,Đế,Gò,Thành phẩm"`;
 const SHIFT_VAL = `"Sáng,Chiều,Tăng ca"`;
-const UNIT_VAL = `"Đôi,Chiếc,Chi tiết,Tấm,Mét / Yard"`;
+const UNIT_VAL = `"Đôi,Chiếc,Chi tiết,Tấm,Feet"`;
 const BRAND_VAL = `"CAT,MERRELL,SAUCONY,OTHER"`;
 const SPEC_VAL = `"Test Color,Test Complete,Dùng lại"`;
 const RES_VAL = `"PASS,FAIL,PENDING"`;
@@ -91,55 +92,49 @@ const TEMPLATES: Record<string, TemplateDef> = {
     title: "QA CHI TIẾT MÃ GIÀY — CHẶT · IN · ÉP · THÊU",
     filename: "Mau_Tracking_QA_ChiTiet_ChatInEpTheu.xlsx",
     reportFilename: "BaoCao_ThucTe_QA_ChiTiet_ChatInEpTheu.xlsx",
-    subtitle: "Kiểm chi tiết từng mã giày · Công đoạn chọn chuẩn (hoặc Khác tự nhập) · Chỉ Không đạt mới chụp ảnh",
-    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (C/I/Khác)", "Ghi chú"],
-    sampleRows: [
-      ["2026-12-22", "Chặt", "Chặt", "KIPRUN-KID", "KIPRUN KID GRIP", "Sáng", "Chi tiết", "50", "48", "2", "96.0%", "C04 (2)", "Kiểm đầu ca"],
-      ["2026-12-22", "Ép", "Ép Nosew", "TS-190-MS", "TS 190 RUNNING", "Chiều", "Chi tiết", "40", "39", "1", "97.5%", "I14 (1)", "Bung mép nhẹ"],
-    ],
+    subtitle: "Mẫu trắng có ô thả chọn Mã lỗi (C01–C20 / I01–I21) · Chỉ phiếu bị lỗi mới vào web bổ sung ảnh sau",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (chọn thả xuống)", "Ghi chú"],
+    sampleRows: [],
     validations: { 2: QA_ZONES_VAL, 3: `"Chặt,Lạng,Cán dán,In nhà máy,In gia công,Ép nhà máy,Ép gia công,Ép Nosew,Thêu,Khác"`, 6: SHIFT_VAL, 7: UNIT_VAL },
+    defectCol: 12,
     defectCategoryFilter: ["cat-cut", "cat-print"],
     guideNotes: [
-      "Mã Stock & Pattern Name: bắt buộc viết IN HOA.",
-      "Công đoạn: chọn từ danh sách chuẩn; nếu không có chọn 'Khác' để tự nhập.",
-      "Khung giờ: Chỉ 3 khung (Sáng / Chiều / Tăng ca).",
-      "Đạt (OK): không cần chụp hình · Chỉ Không đạt (Lỗi) mới chụp ảnh minh chứng.",
+      "Mã Stock & Pattern Name: viết IN HOA (hệ thống tự ép IN HOA khi upload).",
+      "Cột 'Mã lỗi (chọn thả xuống)': bấm mũi tên thả xuống để chọn mã C01–C20 / I01–I21 (không cần nhớ mã!).",
+      "Khung giờ chỉ 3 ca: Sáng / Chiều / Tăng ca. Đạt (OK) không cần chụp ảnh.",
+      "Chỉ những phiếu có SL Lỗi > 0 mới cần vào mục 'Phiếu kiểm' trên web để bổ sung ảnh minh chứng sau khi upload.",
     ],
   },
   "qa-hien": {
     title: "QA GIÀY CFM (CONFORM — MÃ LỖI E01–E09)",
     filename: "Mau_Tracking_QA_Giay_CFM_Conform.xlsx",
     reportFilename: "BaoCao_ThucTe_QA_Giay_CFM_Conform.xlsx",
-    subtitle: "Kiểm tra giày CFM (Conform) · Mã lỗi chuẩn E01–E09 (cập nhật 22/12/2026) · ĐVT: Đôi / Chiếc",
-    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (E01–E09)", "Ghi chú"],
-    sampleRows: [
-      ["2026-12-22", "Giày CFM (Conform)", "Kiểm giày CFM (Conform)", "MOAB-3-CFM", "MOAB 3 MID WP", "Sáng", "Đôi", "20", "19", "1", "95.0%", "E02 (1)", "Thiếu mộc gót trái"],
-      ["2026-12-22", "Giày CFM (Conform)", "Kiểm giày CFM (Conform)", "AGILITY-100", "AGILITY TRAIL", "Chiều", "Chiếc", "15", "15", "0", "100.0%", "", "Đạt toàn bộ"],
-    ],
+    subtitle: "Mẫu trắng có ô thả chọn Mã lỗi E01–E09 · Chỉ phiếu bị lỗi mới vào web bổ sung ảnh sau",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "% RFT", "Mã lỗi (chọn thả xuống)", "Ghi chú"],
+    sampleRows: [],
     validations: { 2: QA_ZONES_VAL, 3: `"Kiểm giày CFM (Conform),Khác"`, 6: SHIFT_VAL, 7: `"Đôi,Chiếc"` },
+    defectCol: 12,
     defectCategoryFilter: ["cat-cfm"],
     guideNotes: [
-      "Giày CFM = Giày Conform (mẫu đối chiếu chuẩn). Mã Stock & Pattern Name viết IN HOA.",
-      "Sử dụng 9 mã lỗi chuẩn E01–E09 (E07: Khác màu · E09: Khác màu đế — cập nhật mới nhất).",
-      "Đạt (OK): không cần chụp hình · Chỉ Không đạt (Lỗi) mới chụp ảnh minh chứng.",
+      "Giày CFM = Giày Conform. Mã Stock & Pattern Name viết IN HOA.",
+      "Cột 'Mã lỗi (chọn thả xuống)': bấm mũi tên chọn trực tiếp E01–E09 (E07: Khác màu · E09: Khác màu đế).",
+      "Đạt (OK) không cần chụp hình · Upload xong chỉ cần vào sửa phiếu bị lỗi để up ảnh minh chứng.",
     ],
   },
   "qa-oai": {
     title: "QA VẬT TƯ ĐẦU VÀO (DA / PU / MESH)",
     filename: "Mau_Tracking_QA_VatTu_DaPUMesh.xlsx",
     reportFilename: "BaoCao_ThucTe_QA_VatTu_DaPUMesh.xlsx",
-    subtitle: "Mặc định Da / PU / Mesh (hoặc Khác) · So màu · Cấp độ · % Da xài được · Mã lỗi V01–V20",
-    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã Stock / VT (IN HOA)", "Pattern Name (IN HOA)", "Khung giờ", "Loại VT", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "So màu", "Cấp độ", "% Xài được", "Mã lỗi (V01–V20)"],
-    sampleRows: [
-      ["2026-12-22", "Đầu vào", "Kiểm vật tư Da / PU / Mesh", "1.4-1.6MM SUEDE", "SUEDE BLACK PONY", "Sáng", "Da", "Tấm", "30", "27", "3", "OK", "Da đẹp / OK", "92%", "V05 (3)"],
-      ["2026-12-22", "Đầu vào", "Kiểm vật tư Da / PU / Mesh", "KW-MS100", "MICROFIBER PU", "Chiều", "PU", "Mét / Yard", "100", "98", "2", "Lệch màu", "Da xấu / Lưu ý", "88%", "V12 (2)"],
-    ],
+    subtitle: "Mẫu trắng có ô thả chọn Mã lỗi V01–V20 · ĐVT Da là Feet · Chỉ phiếu bị lỗi mới vào web up ảnh sau",
+    headers: ["Ngày kiểm", "Khu", "Công đoạn", "Mã SAP (IN HOA)", "Tên vật tư (IN HOA)", "Khung giờ", "Loại VT", "ĐVT", "SL Kiểm", "SL Đạt", "SL Lỗi", "So màu", "Cấp độ", "% Xài được", "Mã lỗi (chọn thả xuống)"],
+    sampleRows: [],
     validations: { 2: QA_ZONES_VAL, 3: `"Kiểm vật tư Da / PU / Mesh,Khác"`, 6: SHIFT_VAL, 7: `"Da,PU,Mesh,Khác"`, 8: UNIT_VAL, 12: `"OK,Lệch màu"`, 13: `"Da đẹp / OK,Da xấu / Lưu ý,Không OK"` },
+    defectCol: 15,
     defectCategoryFilter: ["cat-input"],
     guideNotes: [
-      "Loại vật tư mặc định: Da / PU / Mesh (nếu vật tư khác chọn 'Khác' để tự nhập).",
-      "Bắt buộc ghi So màu (OK / Lệch màu) và % Da xài được.",
-      "Đạt (OK): không cần chụp hình · Chỉ Không đạt (Lỗi) mới chụp ảnh minh chứng.",
+      "Nhập Mã SAP và Tên vật tư (IN HOA). Loại vật tư mặc định: Da / PU / Mesh (đơn vị kiểm da là Feet / Tấm).",
+      "Cột 'Mã lỗi (chọn thả xuống)': bấm mũi tên chọn trực tiếp V01–V20.",
+      "Đạt (OK) không cần chụp hình · Upload xong chỉ cần vào sửa phiếu bị lỗi để up ảnh minh chứng.",
     ],
   },
   "qa-thoa": {
@@ -418,8 +413,9 @@ export async function GET(req: Request) {
         void colNum;
       });
     }
-    // Add 30 clean formatted blank rows + Excel data validation dropdowns
-    for (let i = 0; i < 30; i++) {
+    // Add clean formatted blank rows + Excel data validation dropdowns (150 rows when defect dropdown enabled)
+    const blankRowCount = def.defectCol ? 150 : 30;
+    for (let i = 0; i < blankRowCount; i++) {
       const blank = ws.addRow(new Array(lastCol).fill(""));
       blank.height = 20;
       const zebra = i % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
@@ -632,20 +628,37 @@ export async function GET(req: Request) {
 
   if (def.defectCategoryFilter && def.defectCategoryFilter.length > 0) {
     wsRef.addRow([]);
-    const dHead = wsRef.addRow(["Mã lỗi", "Tên lỗi", "Mức độ", "Nhóm"]);
+    const dHead = wsRef.addRow(["Chọn nhanh (Dropdown)", "Mã lỗi", "Tên lỗi", "Mức độ", "Nhóm"]);
     dHead.eachCell((c) => {
       c.font = { name: "Arial", bold: true, size: 10, color: { argb: "FFFFFFFF" } };
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF065F46" } };
       c.border = THIN_BORDER;
     });
     const list = state.defectCodes.filter((d) => def.defectCategoryFilter!.includes(d.categoryId));
+    const listStartRow = wsRef.rowCount + 1;
     for (const d of list) {
       const cat = state.defectCategories.find((c) => c.id === d.categoryId)?.name || "";
-      const row = wsRef.addRow([d.code, d.name, d.defaultSeverity, cat]);
+      const row = wsRef.addRow([`${d.code} — ${d.name}`, d.code, d.name, d.defaultSeverity, cat]);
       row.eachCell((c) => {
         c.font = { name: "Arial", size: 9.5 };
         c.border = THIN_BORDER;
       });
+    }
+    const listEndRow = wsRef.rowCount;
+    // Link Excel Data Validation dropdown directly to Sheet 2 range (zero 255-char limit!)
+    if (mode === "template" && def.defectCol && listEndRow >= listStartRow) {
+      const rangeFormula = `'Hướng dẫn & Mã lỗi'!$A$${listStartRow}:$A$${listEndRow}`;
+      const firstDataRow = 5 + def.sampleRows.length;
+      const lastDataRow = firstDataRow + 149;
+      for (let r = firstDataRow; r <= lastDataRow; r++) {
+        ws.getRow(r).getCell(def.defectCol).dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: [rangeFormula],
+          errorTitle: "Mã lỗi không hợp lệ",
+          error: "Vui lòng chọn mã lỗi từ danh sách thả xuống (hoặc nhập ghi chú ở cột Ghi chú).",
+        };
+      }
     }
   }
 

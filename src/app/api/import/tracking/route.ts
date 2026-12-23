@@ -305,7 +305,7 @@ export async function POST(req: Request) {
       ? ["sku", "stock", "collection", "status"]
       : mod === "LAB"
       ? ["material", "meterial", "ngay cat", "colors", "vendor", "application", "ten vt", "ten vat tu", "stock", "sku", "lab id", "so lab", "submission", "brand", "hang", "comment", "bonding", "result", "ket qua", "model name", "outsole", "sole name", "ma de", "color", "id"]
-      : ["ma stock", "ma giay", "pattern", "ngay kiem", "sl kiem", "so luong"];
+      : ["ma sap", "sap", "ten vat tu", "ma stock", "ma giay", "pattern", "ngay kiem", "sl kiem", "so luong"];
 
   const detected = detectBestSheets(wb, headerKeywords, mod === "CLAIMS");
   if (detected.length === 0) {
@@ -363,8 +363,8 @@ export async function POST(req: Request) {
       const cDate = findCol(normHeaders, ["ngay kiem", "ngay"]);
       const cZone = findCol(normHeaders, ["khu"]);
       const cStage = findCol(normHeaders, ["cong doan", "hang muc"]);
-      const cStock = findCol(normHeaders, ["ma stock", "ma giay", "stock", "sku", "style"]);
-      const cPattern = findCol(normHeaders, ["pattern", "ten ma giay"]);
+      const cStock = findCol(normHeaders, ["ma sap", "sap", "ma stock", "ma giay", "stock", "sku", "style"]);
+      const cPattern = findCol(normHeaders, ["ten vat tu", "ten vt", "pattern", "ten ma giay"]);
       const cShift = findCol(normHeaders, ["khung gio", "ca"]);
       const cUnit = findCol(normHeaders, ["dvt", "don vi"]);
       const cChecked = findCol(normHeaders, ["sl kiem", "tong kiem"]);
