@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Scissors,
+  Search,
   Send,
   Trash2,
   X,
@@ -155,6 +156,9 @@ export default function LabPage() {
 
   const [adminScope, setAdminScope] = useState<string>("LAB_MANAGER");
   const [facFilter, setFacFilter] = useState("ALL");
+  const [labSearch, setLabSearch] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [subTab, setSubTab] = useState<"PRIMARY" | "SECONDARY" | "PRINT">("PRIMARY");
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -497,6 +501,40 @@ export default function LabPage() {
 
   const myKpi = staffKpis.find((k) => k.userId === me?.id);
 
+  const normalizedSearch = labSearch.trim().toLowerCase();
+  const matchLabFilter = (r: LabTestRecord) => {
+    if (fromDate && r.testDate < fromDate) return false;
+    if (toDate && r.testDate > toDate) return false;
+    if (normalizedSearch) {
+      const hay = [
+        r.reportNo,
+        r.styleCode,
+        r.submissionNo,
+        r.materialName,
+        r.poNumber,
+        r.colorway,
+        r.vendor,
+        r.brand,
+        r.testerName,
+        r.failureCode,
+        r.conditionSummary,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(normalizedSearch)) return false;
+    }
+    return true;
+  };
+
+  const hasLabFilter = Boolean(normalizedSearch || fromDate || toDate);
+  const filteredWaitingCut = queues.waitingCut.filter(matchLabFilter);
+  const filteredReadyForTest = queues.readyForTest.filter(matchLabFilter);
+  const filteredTesting = queues.testing.filter(matchLabFilter);
+  const filteredPendingResult = queues.pendingResult.filter(matchLabFilter);
+  const filteredPendingRetests = pendingRetests.filter(matchLabFilter);
+  const filteredItems = items.filter(matchLabFilter);
+
   const stageBadge = (rec: LabTestRecord) => {
     const st = rec.workflowStage || "COMPLETED";
     if (st === "WAITING_CUT")
@@ -829,15 +867,73 @@ export default function LabPage() {
         </div>
       )}
 
+      {/* ==================== FAST ID SEARCH & DATE FILTER BAR ==================== */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-3 shadow-xs">
+        <div className="relative min-w-[230px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={labSearch}
+            onChange={(e) => setLabSearch(e.target.value)}
+            placeholder="Tìm nhanh ID / Stock / SUB# / Material / Số phiếu..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pr-8 pl-9 text-xs font-medium text-slate-800 outline-none focus:border-[#008744] focus:bg-white"
+          />
+          {labSearch && (
+            <button
+              type="button"
+              onClick={() => setLabSearch("")}
+              title="Xóa từ khóa tìm kiếm"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 text-xs">
+          <span className="font-semibold text-slate-500">Từ ngày</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#008744]"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs">
+          <span className="font-semibold text-slate-500">Đến ngày</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#008744]"
+          />
+        </div>
+        {hasLabFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setLabSearch("");
+              setFromDate("");
+              setToDate("");
+            }}
+            className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+          >
+            Xóa lọc
+          </button>
+        )}
+        <span className="ml-auto rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 tabular-nums">
+          {filteredItems.length} / {items.length} phiếu
+        </span>
+      </div>
+
       {/* ==================== QUEUE 1: WAITING_CUT (Tân + Managers) ==================== */}
-      {queues.waitingCut.length > 0 && (canDoCut || activeScope === "LAB_MANAGER") && (
+      {filteredWaitingCut.length > 0 && (canDoCut || activeScope === "LAB_MANAGER") && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 shadow-xs">
           <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-amber-900 uppercase">
             <Scissors className="h-4 w-4 text-amber-700" />
-            Hàng đợi chờ cắt liệu từ Hải &amp; Hằng ({queues.waitingCut.length})
+            Hàng đợi chờ cắt liệu từ Hải &amp; Hằng ({filteredWaitingCut.length})
           </div>
           <div className="space-y-2">
-            {queues.waitingCut.map((r) => (
+            {filteredWaitingCut.map((r) => (
               <div
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-amber-200"
@@ -888,15 +984,15 @@ export default function LabPage() {
       )}
 
       {/* ==================== QUEUE 2: READY_FOR_TEST & TESTING (Hiệu + Managers) ==================== */}
-      {(queues.readyForTest.length > 0 || queues.testing.length > 0) &&
+      {(filteredReadyForTest.length > 0 || filteredTesting.length > 0) &&
         (canDoExecute || activeScope === "LAB_MANAGER") && (
           <div className="rounded-2xl border border-sky-300 bg-sky-50/70 p-4 shadow-xs">
             <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-sky-900 uppercase">
               <Play className="h-4 w-4 text-sky-700" />
-              Hàng đợi Hiệu tiến hành test — chưa nhập kết quả ({queues.readyForTest.length + queues.testing.length})
+              Hàng đợi Hiệu tiến hành test — chưa nhập kết quả ({filteredReadyForTest.length + filteredTesting.length})
             </div>
             <div className="space-y-2">
-              {[...queues.testing, ...queues.readyForTest].map((r) => (
+              {[...filteredTesting, ...filteredReadyForTest].map((r) => (
                 <div
                   key={r.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-sky-200"
@@ -939,14 +1035,14 @@ export default function LabPage() {
         )}
 
       {/* ==================== QUEUE 3: TESTED_PENDING_RESULT (Long / Uyên / Hà + Managers) ==================== */}
-      {queues.pendingResult.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
+      {filteredPendingResult.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
         <div className="rounded-2xl border border-purple-300 bg-purple-50/70 p-4 shadow-xs">
           <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-purple-900 uppercase">
             <FlaskConical className="h-4 w-4 text-purple-700" />
-            Hàng đợi Hiệu đã test xong — Chờ nhập kết quả PASS / FAIL ({queues.pendingResult.length})
+            Hàng đợi Hiệu đã test xong — Chờ nhập kết quả PASS / FAIL ({filteredPendingResult.length})
           </div>
           <div className="space-y-2">
-            {queues.pendingResult.map((r) => (
+            {filteredPendingResult.map((r) => (
               <div
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 ring-1 ring-purple-200"
@@ -980,13 +1076,13 @@ export default function LabPage() {
       )}
 
       {/* ==================== QUEUE 4: FAIL WAITING RETEST ==================== */}
-      {pendingRetests.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
+      {filteredPendingRetests.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
         <div className="rounded-2xl border border-rose-300 bg-rose-50/80 p-4">
           <div className="mb-2 text-xs font-extrabold text-rose-900 uppercase">
-            Cần Retest đến khi Đạt ({pendingRetests.length})
+            Cần Retest đến khi Đạt ({filteredPendingRetests.length})
           </div>
           <div className="grid gap-2 md:grid-cols-2">
-            {pendingRetests.slice(0, 6).map((r) => (
+            {filteredPendingRetests.slice(0, hasLabFilter ? 20 : 6).map((r) => (
               <div
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-xs ring-1 ring-rose-200"
@@ -1027,7 +1123,16 @@ export default function LabPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.map((t) => (
+              {filteredItems.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-500">
+                    {hasLabFilter
+                      ? "Không tìm thấy phiếu LAB nào khớp bộ lọc / từ khóa ID hiện tại."
+                      : "Chưa có dữ liệu phiếu LAB nào."}
+                  </td>
+                </tr>
+              ) : (
+                filteredItems.map((t) => (
                 <tr key={t.id} className="align-top hover:bg-slate-50/70">
                   <td className="px-4 py-3">
                     <div className="font-bold text-slate-900">{t.reportNo}</div>
@@ -1116,7 +1221,8 @@ export default function LabPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

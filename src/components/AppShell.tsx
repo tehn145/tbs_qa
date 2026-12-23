@@ -72,7 +72,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
   { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa)) },
   { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || (u.role === "QA_LAB" && u.taskScope !== "LAB_TAN_CUT") },
-  { href: "/prop65-rsl", label: "Prop 65 · RSL · Cắt liệu (Tân)", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.taskScope === "LAB_LONG_PROP65" || u.taskScope === "LAB_TAN_CUT" },
+  { href: "/prop65-rsl", label: "Prop 65 & RSL", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.taskScope === "LAB_LONG_PROP65" },
+  { href: "/tan-cut", label: "Cắt liệu (Tân)", icon: ClipboardList, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.taskScope === "LAB_TAN_CUT" },
   { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
   { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
   { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
@@ -126,10 +127,14 @@ export function AppShell({
       router.replace("/claims");
     } else if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") {
       if (user.taskScope === "LAB_TAN_CUT") {
-        if (!pathname.startsWith("/prop65-rsl")) router.replace("/prop65-rsl");
+        if (!pathname.startsWith("/tan-cut")) router.replace("/tan-cut");
       } else {
         const canProp65Rsl = user.role === "LAB_MANAGER" || user.taskScope === "LAB_LONG_PROP65";
-        const allowedLab = pathname.startsWith("/lab") || (canProp65Rsl && pathname.startsWith("/prop65-rsl"));
+        const canTanView = user.role === "LAB_MANAGER";
+        const allowedLab =
+          pathname.startsWith("/lab") ||
+          (canProp65Rsl && pathname.startsWith("/prop65-rsl")) ||
+          (canTanView && pathname.startsWith("/tan-cut"));
         if (!allowedLab) router.replace("/lab");
       }
     } else if (user.role === "QA") {

@@ -16,6 +16,8 @@ const PatchQcSchema = z.object({
   defectiveQty: z.number().int().min(0).optional(),
   notes: z.string().optional(),
   addPhotos: z.array(AddPhotoSchema).optional(),
+  replacePhotos: z.boolean().optional(),
+  removePhotoId: z.string().optional(),
   reason: z.string().optional(),
 });
 
@@ -72,38 +74,50 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   }
 
   const hasNewPhotos = Array.isArray(parsed.data.addPhotos) && parsed.data.addPhotos.length > 0;
-  const effectiveReason = (parsed.data.reason || "").trim() || (hasNewPhotos ? "Bổ sung ảnh minh chứng lỗi sau khi upload Excel" : "");
+  const hasRemovePhoto = Boolean(parsed.data.removePhotoId);
+  const effectiveReason =
+    (parsed.data.reason || "").trim() ||
+    (hasRemovePhoto
+      ? "Xóa ảnh minh chứng lỗi"
+      : hasNewPhotos
+      ? "Cập nhật ảnh minh chứng lỗi"
+      : "");
   if (effectiveReason.length < 3) {
     return NextResponse.json({ error: "Bắt buộc nhập lý do chỉnh sửa (tối thiểu 3 ký tự)." }, { status: 400 });
   }
 
-  // Photo-only append flow: do NOT mutate defect counts or flag as suspicious edit!
+  // Photo-only update/remove flow: do NOT mutate defect counts or flag as suspicious edit!
   if (
-    hasNewPhotos &&
+    (hasNewPhotos || hasRemovePhoto) &&
     parsed.data.passedQty === undefined &&
     parsed.data.defectiveQty === undefined &&
     parsed.data.notes === undefined
   ) {
     const actor = toActorSnapshot(session);
-    const nowPhotoIso = new Date().toISOString();
-    const wsName = state.workshops.find((w) => w.id === record.workshopId)?.name || record.zoneName || "QA";
-    const lnName = state.lines.find((l) => l.id === record.lineId)?.name || "";
-    const incoming = parsed.data.addPhotos!.map((p) => ({
-      id: p.id,
-      defectCodeId: p.defectCodeId,
-      dataUrl: p.dataUrl,
-      watermark: {
-        timestamp: p.capturedAt || nowPhotoIso,
-        styleCode: record.styleCode,
-        refCode: record.docNo,
-        workshopName: wsName,
-        lineName: lnName,
-        qcName: actor.fullName,
-      },
-      sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
-      uploadedAt: p.capturedAt || nowPhotoIso,
-    }));
-    record.photos = [...record.photos, ...incoming];
+    if (hasRemovePhoto) {
+      record.photos = record.photos.filter((p) => p.id !== parsed.data.removePhotoId);
+    }
+    if (hasNewPhotos) {
+      const nowPhotoIso = new Date().toISOString();
+      const wsName = state.workshops.find((w) => w.id === record.workshopId)?.name || record.zoneName || "QA";
+      const lnName = state.lines.find((l) => l.id === record.lineId)?.name || "";
+      const incoming = parsed.data.addPhotos!.map((p) => ({
+        id: p.id,
+        defectCodeId: p.defectCodeId,
+        dataUrl: p.dataUrl,
+        watermark: {
+          timestamp: p.capturedAt || nowPhotoIso,
+          styleCode: record.styleCode,
+          refCode: record.docNo,
+          workshopName: wsName,
+          lineName: lnName,
+          qcName: actor.fullName,
+        },
+        sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
+        uploadedAt: p.capturedAt || nowPhotoIso,
+      }));
+      record.photos = parsed.data.replacePhotos ? incoming.slice(0, 1) : [...record.photos, ...incoming];
+    }
     record.updatedBy = session.userId;
     record.updatedAt = new Date().toISOString();
 
@@ -114,8 +128,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
-      afterData: { addedPhotos: incoming.length, totalPhotos: record.photos.length },
-      reason: `Bổ sung ${incoming.length} ảnh minh chứng lỗi cho phiếu ${record.docNo}`,
+      afterData: { totalPhotos: record.photos.length },
+      reason: hasRemovePhoto
+        ? `Xóa 1 ảnh minh chứng lỗi của phiếu ${record.docNo}`
+        : parsed.data.replacePhotos
+        ? `Thay ảnh minh chứng lỗi (1 hình) cho phiếu ${record.docNo}`
+        : `Bổ sung ảnh minh chứng lỗi cho phiếu ${record.docNo}`,
     });
 
     persistStore(state);

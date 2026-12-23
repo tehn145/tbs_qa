@@ -383,3 +383,19 @@
 - **Tinh chỉnh `v3.3.1`:**
   - **Chị Tân (`LAB_TAN_CUT`):** Chuyển hẳn sang trang **`/prop65-rsl`** (mục `Prop 65 · RSL · Cắt liệu (Tân)` trên [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx)) với **tab riêng `Cắt liệu (Tân)`**, **biểu đồ cắt liệu theo ngày riêng**, 3 thẻ KPI, form nhập nhanh, nút tải mẫu `lab-tan` 6 cột trống & `Upload Cắt liệu` — **tách biệt hoàn toàn khỏi `/lab`**.
   - **Anh Oai (`QA_OAI_MATERIAL`):** Đổi nhãn **`Mã Stock`** → **`Mã SAP`**, **`Pattern Name`** → **`Tên vật tư`** trên [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx), mẫu Excel `qa-oai` ([tracking-template/route.ts](file:///d:/tbs_qc/src/app/api/export/tracking-template/route.ts)) và tự động nhận diện khi upload ([import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)).
+
+## `[2026-12-23]` — Tách Riêng Tab Cắt Liệu (Tân), Lọc Theo Ngày/Nhân Sự QA & Tìm Nhanh ID Bên LAB (`v3.4.0`)
+- **Trang độc lập mới [tan-cut/page.tsx](file:///d:/tbs_qc/src/app/(app)/tan-cut/page.tsx) & Menu [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx):**
+  - Tách hẳn **Cắt liệu — Thái Thị Tân** và **biểu đồ cắt liệu theo ngày** ra khỏi `/prop65-rsl` và `/lab`.
+  - Tân đăng nhập vào thẳng `/tan-cut`, chỉ cắt liệu (`lab-tan` 6 cột, Upload Excel có xem trước, nhập tay nhanh, **lọc Từ ngày → Đến ngày**, Admin có icon xóa).
+- **Dọn sạch [prop65-rsl/page.tsx](file:///d:/tbs_qc/src/app/(app)/prop65-rsl/page.tsx):** Chỉ còn đúng **Prop 65 & RSL** + thêm **bộ lọc Từ ngày → Đến ngày**.
+- **Kho Phiếu kiểm [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx):**
+  - Thêm bộ lọc **Nhân sự QA** (`Anh Oai`, `Chị Điệp`, `Chị Hiền`, `Chị Thoa` — Bảo xem `Oai / Điệp / Hiền`) và **Từ ngày → Đến ngày**.
+  - Đồng bộ 4 thẻ KPI (`Tổng SL kiểm / Điểm lỗi`, `RFT trung bình`, `Nhắc nhở`) theo đúng danh sách đang lọc `visibleQcList`.
+- **Phòng LAB [lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx):**
+  - Giữ đúng **luồng 3 bước**: **`Hằng/Hải → Hiệu (Bắt đầu test) → Long/Hà/Uyên (PASS/FAIL)`**.
+  - Bổ sung thanh **tìm nhanh ID / Stock / SUB# / Material / Số phiếu** + **lọc Từ ngày → Đến ngày**, áp dụng đồng thời cho tất cả hàng đợi (`readyForTest`, `testing`, `pendingResult`, `pendingRetests`) và bảng tổng hợp.
+- **Kiểm thử `v3.4.0`:**
+  - `npm run typecheck`: **PASS** (0 lỗi).
+  - `npm test`: **PASS** (2/2 files, 6/6 tests).
+  - `npm run build`: **PASS** (52/52 routes, bao gồm `/tan-cut`).

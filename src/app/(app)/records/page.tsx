@@ -13,6 +13,9 @@ export default function RecordsPage() {
   const [cfaList, setCfaList] = useState<CfaInspection[]>([]);
   const [searchStyle, setSearchStyle] = useState("");
   const [workshopFilter, setWorkshopFilter] = useState("");
+  const [personFilter, setPersonFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [resultFilter, setResultFilter] = useState("");
 
   const [selectedQc, setSelectedQc] = useState<QcInspection | null>(null);
@@ -138,34 +141,40 @@ export default function RecordsPage() {
     });
 
   const handleUploadDefectPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    const file = e.target.files?.[0];
     e.target.value = "";
-    if (!selectedQc || files.length === 0) return;
+    if (!selectedQc || !file) return;
+    const targetId = selectedQc.id;
+    const targetDocNo = selectedQc.docNo;
+    const targetStyle = selectedQc.styleCode;
     setUploadingPhoto(true);
     setEditMsg("");
     try {
-      const addPhotos = [];
-      for (const f of files.slice(0, 6)) {
-        const dataUrl = await compressImageToDataUrl(f);
-        addPhotos.push({
+      const dataUrl = await compressImageToDataUrl(file);
+      const addPhotos = [
+        {
           id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           dataUrl,
-          watermarkText: `${selectedQc.styleCode} · ${user?.fullName || "QA"} · ${new Date().toLocaleString("vi-VN")}`,
+          watermarkText: `${targetStyle} · ${user?.fullName || "QA"} · ${new Date().toLocaleString("vi-VN")}`,
           capturedAt: new Date().toISOString(),
-        });
-      }
-      const res = await fetch(`/api/inspections/qc/${selectedQc.id}`, {
+        },
+      ];
+      const res = await fetch(`/api/inspections/qc/${targetId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ addPhotos, reason: "Bổ sung ảnh minh chứng lỗi sau khi upload Excel" }),
+        body: JSON.stringify({
+          addPhotos,
+          replacePhotos: true,
+          reason: `Cập nhật 1 ảnh minh chứng lỗi cho phiếu ${targetDocNo}`,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
         setEditMsg(json.error || "Không tải được ảnh lỗi.");
         return;
       }
-      setSelectedQc(json.record);
-      setEditMsg(`Đã bổ sung ${addPhotos.length} ảnh minh chứng lỗi!`);
+      setSelectedQc((prev) => (prev && prev.id === targetId ? json.record : prev));
+      setEditMsg(`Đã lưu ảnh minh chứng lỗi cho phiếu ${targetDocNo}!`);
       load();
     } catch {
       setEditMsg("Lỗi nén/tải ảnh minh chứng.");
@@ -174,14 +183,67 @@ export default function RecordsPage() {
     }
   };
 
+  const handleRemoveDefectPhoto = async (photoId: string) => {
+    if (!selectedQc) return;
+    if (!window.confirm(`Xóa ảnh minh chứng này khỏi phiếu ${selectedQc.docNo}?`)) return;
+    const targetId = selectedQc.id;
+    setUploadingPhoto(true);
+    setEditMsg("");
+    try {
+      const res = await fetch(`/api/inspections/qc/${targetId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ removePhotoId: photoId, reason: "Xóa ảnh minh chứng lỗi" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setEditMsg(json.error || "Không xóa được ảnh lỗi.");
+        return;
+      }
+      setSelectedQc((prev) => (prev && prev.id === targetId ? json.record : prev));
+      setEditMsg("Đã xóa ảnh minh chứng.");
+      load();
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const today = todayYmd();
   const isLocked24h = (createdAt: string) => (Date.now() - new Date(createdAt).getTime()) / 3600000 > 24;
   const remainingEditHours = (createdAt: string) => Math.max(0, 24 - (Date.now() - new Date(createdAt).getTime()) / 3600000);
-  const kpiTodayCount = qcList.filter((r) => r.inspectionDate === today).length;
-  const kpiTotalChecked = qcList.reduce((s, r) => s + r.checkedQty, 0);
-  const kpiTotalDefects = qcList.reduce((s, r) => s + r.totalDefects, 0);
-  const kpiAvgRft = qcList.length > 0 ? Number((qcList.reduce((s, r) => s + r.rftPct, 0) / qcList.length).toFixed(1)) : 100;
-  const kpiReminders = qcList.reduce((s, r) => s + (r.reminders?.length || 0), 0);
+
+  const qaPeopleOptions =
+    user?.role === "CLAIMS_MANAGER"
+      ? [
+          { id: "u-oai", label: "Anh Oai (Vật tư Da/PU/Mesh)" },
+          { id: "u-diep", label: "Chị Điệp (Chi tiết Chặt/In/Ép/Thêu)" },
+          { id: "u-hien", label: "Chị Hiền (Giày CFM)" },
+        ]
+      : [
+          { id: "u-oai", label: "Anh Oai (Vật tư Da/PU/Mesh)" },
+          { id: "u-diep", label: "Chị Điệp (Chi tiết Chặt/In/Ép/Thêu)" },
+          { id: "u-hien", label: "Chị Hiền (Giày CFM)" },
+          { id: "u-thoa", label: "Chị Thoa (Mũ/Đế/Gò/TP)" },
+        ];
+
+  const visibleQcList = qcList.filter((r) => {
+    if (personFilter && r.createdBy !== personFilter) return false;
+    if (fromDate && r.inspectionDate < fromDate) return false;
+    if (toDate && r.inspectionDate > toDate) return false;
+    return true;
+  });
+
+  const visibleCfaList = cfaList.filter((r) => {
+    if (fromDate && r.inspectionDate < fromDate) return false;
+    if (toDate && r.inspectionDate > toDate) return false;
+    return true;
+  });
+
+  const kpiTodayCount = visibleQcList.filter((r) => r.inspectionDate === today).length;
+  const kpiTotalChecked = visibleQcList.reduce((s, r) => s + r.checkedQty, 0);
+  const kpiTotalDefects = visibleQcList.reduce((s, r) => s + r.totalDefects, 0);
+  const kpiAvgRft = visibleQcList.length > 0 ? Number((visibleQcList.reduce((s, r) => s + r.rftPct, 0) / visibleQcList.length).toFixed(1)) : 100;
+  const kpiReminders = visibleQcList.reduce((s, r) => s + (r.reminders?.length || 0), 0);
 
   return (
     <div className="space-y-5">
@@ -214,8 +276,8 @@ export default function RecordsPage() {
       {tab === "QC" && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="text-[11px] font-semibold text-slate-500">Phiếu hôm nay / Tổng phiếu</div>
-            <div className="mt-1 text-2xl font-extrabold text-[#008744] tabular-nums">{kpiTodayCount} <span className="text-sm font-semibold text-slate-400">/ {qcList.length}</span></div>
+            <div className="text-[11px] font-semibold text-slate-500">Phiếu hôm nay / Đang lọc</div>
+            <div className="mt-1 text-2xl font-extrabold text-[#008744] tabular-nums">{kpiTodayCount} <span className="text-sm font-semibold text-slate-400">/ {visibleQcList.length}</span></div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="text-[11px] font-semibold text-slate-500">Tổng SL kiểm / Điểm lỗi</div>
@@ -244,10 +306,20 @@ export default function RecordsPage() {
           />
         </div>
         {tab === "QC" ? (
-          <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
-            <option value="">Tất cả phân xưởng</option>
-            {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
+          <>
+            {(user?.role === "ADMIN" || user?.role === "DIRECTOR" || user?.role === "CLAIMS_MANAGER") && (
+              <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)} className="rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-xs font-bold text-[#065f46]">
+                <option value="">Tất cả nhân sự QA</option>
+                {qaPeopleOptions.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            )}
+            <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+              <option value="">Tất cả phân xưởng</option>
+              {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          </>
         ) : (
           <select value={resultFilter} onChange={(e) => setResultFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
             <option value="">Tất cả kết quả</option>
@@ -255,6 +327,27 @@ export default function RecordsPage() {
             <option value="FAIL">FAIL</option>
           </select>
         )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="Từ ngày" className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium" />
+          <span className="text-xs text-slate-400">→</span>
+          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} title="Đến ngày" className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium" />
+          {(searchStyle || workshopFilter || personFilter || fromDate || toDate || resultFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchStyle("");
+                setWorkshopFilter("");
+                setPersonFilter("");
+                setFromDate("");
+                setToDate("");
+                setResultFilter("");
+              }}
+              className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200"
+            >
+              Xóa lọc
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Table */}
@@ -275,7 +368,7 @@ export default function RecordsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {qcList.map((r) => (
+                {visibleQcList.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-bold text-slate-900">
                       {r.docNo}
@@ -319,7 +412,10 @@ export default function RecordsPage() {
                           onClick={() => {
                             setSelectedQc(r);
                             setEditDefQty(r.defectiveQty);
+                            setEditReason("");
                             setEditMsg("");
+                            setRemindText("");
+                            setRemindMsg("");
                           }}
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-blue-100 hover:text-blue-700"
                         >
@@ -353,7 +449,7 @@ export default function RecordsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {cfaList.map((c) => (
+                {visibleCfaList.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-bold text-slate-900">{c.docNo}</td>
                     <td className="px-4 py-3">{formatDateVi(c.inspectionDate)}</td>
@@ -433,11 +529,14 @@ export default function RecordsPage() {
                 {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id && !isLocked24h(selectedQc.createdAt))) && (
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-[#c2410c] hover:bg-orange-100">
                     <Camera className="h-3.5 w-3.5" />
-                    {uploadingPhoto ? "Đang tải ảnh..." : "+ Bổ sung ảnh lỗi"}
+                    {uploadingPhoto
+                      ? "Đang tải ảnh..."
+                      : selectedQc.photos.length > 0
+                      ? "Thay ảnh lỗi (1 hình)"
+                      : "+ Tải ảnh lỗi (1 hình)"}
                     <input
                       type="file"
                       accept="image/*"
-                      multiple
                       disabled={uploadingPhoto}
                       onChange={handleUploadDefectPhotos}
                       className="hidden"
@@ -448,7 +547,22 @@ export default function RecordsPage() {
               {selectedQc.photos.length > 0 ? (
                 <div className="grid grid-cols-3 gap-2">
                   {selectedQc.photos.map((p) => (
-                    <img key={p.id} src={p.dataUrl} alt="evidence" onClick={() => setLightbox(p.dataUrl)} className="h-24 w-full cursor-pointer rounded-xl object-cover ring-1 ring-slate-200 hover:ring-blue-500" />
+                    <div key={p.id} className="group relative overflow-hidden rounded-xl ring-1 ring-slate-200">
+                      <img src={p.dataUrl} alt="evidence" onClick={() => setLightbox(p.dataUrl)} className="h-28 w-full cursor-pointer object-cover hover:opacity-90" />
+                      {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id && !isLocked24h(selectedQc.createdAt))) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDefectPhoto(p.id)}
+                          title="Xóa ảnh này"
+                          className="absolute top-1 right-1 rounded-full bg-rose-600 p-1 text-white shadow hover:bg-rose-700"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                      <div className="truncate bg-slate-900/75 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        {selectedQc.docNo} · {selectedQc.styleCode}
+                      </div>
+                    </div>
                   ))}
                 </div>
               ) : (
