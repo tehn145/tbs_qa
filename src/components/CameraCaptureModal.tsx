@@ -33,7 +33,7 @@ export function CameraCaptureModal({
     stopStream();
     setError("");
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setError("Lưu ý trên điện thoại: Camera trực tiếp trong web yêu cầu HTTPS (Vercel) hoặc localhost. Trên mạng LAN HTTP, hãy bấm nút màu cam \"Chọn / Chụp từ máy\" để mở trực tiếp app Camera điện thoại & tự đóng dấu watermark!");
+      setError("Camera trực tiếp yêu cầu HTTPS hoặc localhost. Bạn vẫn có thể bấm nút màu cam \"Chọn ảnh từ máy\" để tải ảnh có sẵn từ thư viện (hoặc chụp bằng máy) & tự đóng dấu watermark!");
       return;
     }
     try {
@@ -55,7 +55,7 @@ export function CameraCaptureModal({
     startCamera(facing);
     const timeout = setTimeout(() => {
       if (videoRef.current && videoRef.current.readyState < 2) {
-        setError("Chưa nhận được hình từ Camera (có thể chưa bấm Allow hoặc đang dùng HTTP LAN). Hãy bấm nút màu cam \"Chọn / Chụp từ máy\" để chụp ngay!");
+        setError("Chưa nhận được hình từ Camera (có thể chưa cấp quyền hoặc không có camera). Hãy bấm nút màu cam \"Chọn ảnh từ máy\" để chọn ảnh từ thư viện / máy!");
       }
     }, 2500);
     return () => {
@@ -154,15 +154,18 @@ export function CameraCaptureModal({
                   onClick={() => fileInputRef.current?.click()}
                   className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#ea580c] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]"
                 >
-                  <Upload className="h-4 w-4" /> Chọn / Chụp từ máy
+                  <Upload className="h-4 w-4" /> Chọn ảnh từ máy
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
-                  capture="environment"
                   className="hidden"
-                  onChange={(e) => handleFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    handleFile(file);
+                  }}
                 />
               </div>
             </>
