@@ -170,6 +170,7 @@ export default function LabPage() {
     retestRound: 1,
     facility: "LAB_31" as LabFacilityCode,
     failureCode: "",
+    failureCodeCustom: "",
     actualValue: "",
     cdResult: "PASS" as "PASS" | "FAIL" | "N/A",
     pbResult: "PASS" as "PASS" | "FAIL" | "N/A",
@@ -220,6 +221,7 @@ export default function LabPage() {
     finishedDate: todayYmd(),
     actualValue: "",
     failureCode: "",
+    failureCodeCustom: "",
     cdResult: "PASS" as "PASS" | "FAIL",
     pbResult: "PASS" as "PASS" | "FAIL",
     slipResult: "PASS" as "PASS" | "FAIL",
@@ -340,6 +342,7 @@ export default function LabPage() {
           ? "LAB_31"
           : rec.facility,
       failureCode: "",
+      failureCodeCustom: "",
       actualValue: rec.actualValue || "",
       cdResult: rec.cdResult || "PASS",
       pbResult: rec.pbResult || "PASS",
@@ -355,8 +358,10 @@ export default function LabPage() {
   const submitResultModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resultTarget) return;
-    if (resForm.result === "FAIL" && !resForm.failureCode) {
-      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi từ danh sách 35 mã chuẩn LAB.");
+    const effectiveFailureCode =
+      resForm.failureCode === "OTHER" ? resForm.failureCodeCustom.trim() : resForm.failureCode;
+    if (resForm.result === "FAIL" && !effectiveFailureCode) {
+      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi hoặc nhập mã lỗi khác.");
       return;
     }
     const res = await fetch("/api/lab", {
@@ -366,6 +371,7 @@ export default function LabPage() {
         id: resultTarget.id,
         action: "ENTER_RESULT",
         ...resForm,
+        failureCode: effectiveFailureCode,
       }),
     });
     const json = await res.json();
@@ -430,19 +436,22 @@ export default function LabPage() {
 
   const handleSubmitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveFailureCode =
+      form.failureCode === "OTHER" ? form.failureCodeCustom.trim() : form.failureCode;
     if (
       canEnterResult &&
       activeScope !== "LAB_HIEU_SKU" &&
       form.resultOverride === "FAIL" &&
-      !form.failureCode &&
+      !effectiveFailureCode &&
       !(activeScope === "LAB_LONG_PROP65" && (form.cdResult === "FAIL" || form.pbResult === "FAIL"))
     ) {
-      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi LAB.");
+      showNotice(false, "Khi kết quả FAIL, vui lòng chọn mã lỗi hoặc nhập mã lỗi khác.");
       return;
     }
 
     const payload = {
       ...form,
+      failureCode: effectiveFailureCode,
       parentTestId: retestParent?.id || null,
       specDecision: form.specTestType === "REUSE" ? "REUSE" : "NEED_TEST",
       styleCode: form.styleCode.trim() || form.submissionNo.trim() || "GENERAL",
@@ -1242,7 +1251,17 @@ export default function LabPage() {
                       {fc.code} — {fc.name}
                     </option>
                   ))}
+                  <option value="OTHER">Khác (tự nhập mã lỗi)</option>
                 </select>
+                {resForm.failureCode === "OTHER" && (
+                  <input
+                    required
+                    placeholder="Nhập mã lỗi / mô tả lỗi khác..."
+                    value={resForm.failureCodeCustom}
+                    onChange={(e) => setResForm((p) => ({ ...p, failureCodeCustom: e.target.value }))}
+                    className="mt-2 w-full rounded-xl border border-rose-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-rose-500"
+                  />
+                )}
               </div>
             )}
 
@@ -1644,8 +1663,22 @@ export default function LabPage() {
                           {fc.code} — {fc.name}
                         </option>
                       ))}
+                      <option value="OTHER">Khác (tự nhập mã lỗi)</option>
                     </select>
                   )}
+                  {(form.resultOverride === "FAIL" ||
+                    form.cdResult === "FAIL" ||
+                    form.pbResult === "FAIL" ||
+                    form.slipResult === "FAIL") &&
+                    form.failureCode === "OTHER" && (
+                      <input
+                        required
+                        placeholder="Nhập mã lỗi / mô tả lỗi khác..."
+                        value={form.failureCodeCustom}
+                        onChange={(e) => setForm({ ...form, failureCodeCustom: e.target.value })}
+                        className="w-full rounded-xl border border-rose-300 bg-white px-3 py-2 text-xs font-medium"
+                      />
+                    )}
 
                   <input
                     placeholder="Số thực tế đo được / ghi chú chi tiết"
