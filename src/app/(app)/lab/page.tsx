@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Scissors,
   Send,
+  Trash2,
   X,
 } from "lucide-react";
 import { formatDateVi, todayYmd } from "@/lib/format";
@@ -470,6 +471,18 @@ export default function LabPage() {
     setModalOpen(false);
     setRetestParent(null);
     showNotice(true, `Đã lưu phiếu ${json.item.reportNo} — ${json.item.conditionSummary}`);
+    load();
+  };
+
+  const deleteLab = async (id: string, reportNo: string) => {
+    if (!window.confirm(`Bạn chắc chắn muốn XÓA phiếu LAB ${reportNo}? (Hành động sẽ ghi vào Audit Log.)`)) return;
+    const res = await fetch(`/api/lab?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const json = await res.json();
+    if (!res.ok) {
+      showNotice(false, json.error || "Không thể xóa phiếu LAB.");
+      return;
+    }
+    showNotice(true, `Đã xóa phiếu LAB ${reportNo}.`);
     load();
   };
 
@@ -1069,17 +1082,29 @@ export default function LabPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 ${
-                        t.result === "PASS"
-                          ? "bg-[#ecfdf5] text-[#065f46] ring-[#008744]/25"
-                          : t.result === "FAIL"
-                          ? "bg-rose-50 text-rose-700 ring-rose-200"
-                          : "bg-purple-50 text-purple-800 ring-purple-200"
-                      }`}
-                    >
-                      {t.result === "PENDING" ? "CHỜ KQ" : t.result}
-                    </span>
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 ${
+                          t.result === "PASS"
+                            ? "bg-[#ecfdf5] text-[#065f46] ring-[#008744]/25"
+                            : t.result === "FAIL"
+                            ? "bg-rose-50 text-rose-700 ring-rose-200"
+                            : "bg-purple-50 text-purple-800 ring-purple-200"
+                        }`}
+                      >
+                        {t.result === "PENDING" ? "CHỜ KQ" : t.result}
+                      </span>
+                      {me?.role === "ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() => deleteLab(t.id, t.reportNo)}
+                          title={`Admin xóa phiếu ${t.reportNo}`}
+                          className="rounded-lg p-1 text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

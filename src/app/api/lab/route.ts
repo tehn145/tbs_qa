@@ -611,3 +611,51 @@ export async function PATCH(req: Request) {
   await waitForCloudFlush();
   return NextResponse.json({ item: record });
 }
+
+export async function DELETE(req: Request) {
+  const session = await getSessionFromCookies();
+  if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (session.role !== "ADMIN") {
+    return NextResponse.json({ error: "Chỉ Quản trị viên (Admin) mới có quyền xóa phiếu LAB." }, { status: 403 });
+  }
+
+  const url = new URL(req.url);
+  let id = url.searchParams.get("id") || "";
+  if (!id) {
+    try {
+      const body = (await req.json()) as { id?: string };
+      id = body.id || "";
+    } catch {
+      id = "";
+    }
+  }
+  if (!id) return NextResponse.json({ error: "Thiếu mã phiếu LAB cần xóa." }, { status: 400 });
+
+  const state = readStore();
+  const idx = state.labTests.findIndex((t) => t.id === id);
+  if (idx === -1) return NextResponse.json({ error: "Không tìm thấy phiếu LAB." }, { status: 404 });
+
+  const removed = state.labTests[idx];
+  state.labTests.splice(idx, 1);
+
+  const actor = toActorSnapshot(session);
+  appendAuditLog(state, {
+    entityType: "LAB",
+    entityId: removed.id,
+    action: "SOFT_DELETE",
+    actorId: actor.id,
+    actorName: actor.fullName,
+    actorRole: actor.role,
+    beforeData: {
+      reportNo: removed.reportNo,
+      styleCode: removed.styleCode,
+      materialName: removed.materialName,
+      result: removed.result,
+    },
+    reason: `Admin xóa phiếu LAB ${removed.reportNo}`,
+  });
+
+  persistStore(state);
+  await waitForCloudFlush();
+  return NextResponse.json({ ok: true, deletedId: removed.id, reportNo: removed.reportNo });
+}

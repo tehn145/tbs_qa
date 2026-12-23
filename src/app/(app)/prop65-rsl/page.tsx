@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
 import { EChartBox } from "@/components/EChartBox";
@@ -71,6 +72,18 @@ export default function Prop65RslPage() {
   const showNotice = (ok: boolean, text: string) => {
     setNotice({ ok, text });
     setTimeout(() => setNotice(null), 5000);
+  };
+
+  const deleteRecord = async (id: string, reportNo: string) => {
+    if (!window.confirm(`Bạn chắc chắn muốn XÓA báo cáo ${reportNo}?`)) return;
+    const res = await fetch(`/api/lab?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const json = await res.json();
+    if (!res.ok) {
+      showNotice(false, json.error || "Không thể xóa báo cáo.");
+      return;
+    }
+    showNotice(true, `Đã xóa báo cáo ${reportNo}.`);
+    load();
   };
 
   const today = todayYmd();
@@ -431,17 +444,29 @@ export default function Prop65RslPage() {
                           : "—"}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            t.result === "PASS"
-                              ? "bg-emerald-100 text-[#008744]"
-                              : t.result === "FAIL"
-                              ? "bg-rose-100 text-rose-700"
-                              : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
-                          {t.result === "PENDING" ? "CHỜ" : t.result}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              t.result === "PASS"
+                                ? "bg-emerald-100 text-[#008744]"
+                                : t.result === "FAIL"
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {t.result === "PENDING" ? "CHỜ" : t.result}
+                          </span>
+                          {me?.role === "ADMIN" && (
+                            <button
+                              type="button"
+                              onClick={() => deleteRecord(t.id, t.reportNo)}
+                              title={`Admin xóa báo cáo ${t.reportNo}`}
+                              className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="max-w-[260px] truncate px-3 py-2 text-slate-600" title={t.conditionSummary}>
                         {t.conditionSummary}

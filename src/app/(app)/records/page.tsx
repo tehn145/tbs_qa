@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Eye, FolderKanban, History, Lock, Printer, Search, X } from "lucide-react";
+import { AlertTriangle, Download, Eye, FolderKanban, History, Lock, Printer, Search, Trash2, X } from "lucide-react";
 import { formatDateTimeVi, formatDateVi, formatPct, todayYmd } from "@/lib/format";
 import type { CfaInspection, MasterDataBundle, QcInspection, SafeUser } from "@/types/qms";
 
@@ -97,6 +97,18 @@ export default function RecordsPage() {
     setSelectedQc(json.record);
     setEditReason("");
     setEditMsg("Đã lưu chỉnh sửa và ghi vào Audit Trail.");
+    load();
+  };
+
+  const deleteQc = async (id: string, docNo: string) => {
+    if (!window.confirm(`Bạn chắc chắn muốn XÓA phiếu QA ${docNo}? (Hành động sẽ ghi vào Audit Log.)`)) return;
+    const res = await fetch(`/api/inspections/qc/${id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (!res.ok) {
+      alert(json.error || "Không thể xóa phiếu QA.");
+      return;
+    }
+    if (selectedQc?.id === id) setSelectedQc(null);
     load();
   };
 
@@ -353,26 +365,45 @@ export default function RecordsPage() {
             )}
 
             {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id)) && (
-              isLocked24h(selectedQc.createdAt) ? (
+              isLocked24h(selectedQc.createdAt) && user?.role !== "ADMIN" ? (
                 <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
                   <Lock className="h-4 w-4 text-slate-500" />
                   Phiếu kiểm đã quá thời hạn chỉnh sửa (1 ngày / 24 giờ kể từ lúc tạo). Không thể chỉnh sửa thêm.
                 </div>
               ) : (
                 <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
                     <span>Chỉnh sửa số lượng lỗi (Bắt buộc ghi Audit Trail)</span>
-                    <span className="rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10px] font-bold text-[#065f46]">
-                      Còn {remainingEditHours(selectedQc.createdAt).toFixed(1)}h để sửa
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        isLocked24h(selectedQc.createdAt)
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-[#ecfdf5] text-[#065f46]"
+                      }`}
+                    >
+                      {isLocked24h(selectedQc.createdAt)
+                        ? "Admin có quyền sửa (>24h)"
+                        : `Còn ${remainingEditHours(selectedQc.createdAt).toFixed(1)}h để sửa`}
                     </span>
                   </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-3">
                     <input type="number" min={0} value={editDefQty} onChange={(e) => setEditDefQty(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
                     <input placeholder="Lý do chỉnh sửa..." value={editReason} onChange={(e) => setEditReason(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:col-span-2" />
                   </div>
-                  <div className="mt-2 flex items-center justify-between">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-blue-700">{editMsg}</span>
-                    <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật &amp; Ghi vết</button>
+                    <div className="flex items-center gap-2">
+                      {user?.role === "ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() => deleteQc(selectedQc.id, selectedQc.docNo)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Xóa phiếu
+                        </button>
+                      )}
+                      <button onClick={submitQcEdit} className="rounded-lg bg-[#0f1e36] px-4 py-1.5 text-xs font-bold text-white">Cập nhật &amp; Ghi vết</button>
+                    </div>
                   </div>
                 </div>
               )

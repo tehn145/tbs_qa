@@ -53,9 +53,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return NextResponse.json({ error: "Nhân viên QA chỉ được sửa báo cáo do chính mình tạo." }, { status: 403 });
   }
 
-  // Hard 24-hour (1-day) edit window rule — strictly enforced server-side
+  // Hard 24-hour (1-day) edit window rule — strictly enforced for QA; ADMIN may override anytime
   const ageHours = (Date.now() - new Date(record.createdAt).getTime()) / 3600000;
-  if (ageHours > 24) {
+  if (session.role !== "ADMIN" && ageHours > 24) {
     return NextResponse.json(
       { error: "Phiếu kiểm đã quá thời hạn chỉnh sửa (chỉ được sửa trong vòng 1 ngày / 24 giờ kể từ lúc tạo)." },
       { status: 403 }
@@ -125,4 +125,37 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   persistStore(state);
   await waitForCloudFlush();
   return NextResponse.json({ record });
+}
+
+export async function DELETE(_req: Request, context: { params: Promise<{ id: string }> }) {
+  const session = await getSessionFromCookies();
+  if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (session.role !== "ADMIN") {
+    return NextResponse.json({ error: "Chỉ Quản trị viên (Admin) mới có quyền xóa phiếu QA." }, { status: 403 });
+  }
+
+  const { id } = await context.params;
+  const state = readStore();
+  const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
+  if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QA." }, { status: 404 });
+
+  record.isDeleted = true;
+  record.updatedBy = session.userId;
+  record.updatedAt = new Date().toISOString();
+
+  const actor = toActorSnapshot(session);
+  appendAuditLog(state, {
+    entityType: "QC",
+    entityId: record.id,
+    action: "SOFT_DELETE",
+    actorId: actor.id,
+    actorName: actor.fullName,
+    actorRole: actor.role,
+    beforeData: { docNo: record.docNo, styleCode: record.styleCode, checkedQty: record.checkedQty, defectiveQty: record.defectiveQty },
+    reason: `Admin xóa phiếu QA ${record.docNo}`,
+  });
+
+  persistStore(state);
+  await waitForCloudFlush();
+  return NextResponse.json({ ok: true, deletedId: record.id, docNo: record.docNo });
 }
