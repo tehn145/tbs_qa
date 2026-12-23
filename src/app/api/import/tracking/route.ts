@@ -403,7 +403,10 @@ export async function POST(req: Request) {
         const checkedRaw = parseNum(getCell(row, cChecked), 0);
         const passedRaw = parseNum(getCell(row, cPassed), 0);
         const failedRaw = parseNum(getCell(row, cFailed), 0);
-        const effectivePassed = passedRaw > 0 || failedRaw > 0 ? passedRaw : Math.max(0, checkedRaw - failedRaw);
+        const effectivePassed =
+          cPassed >= 0 && (passedRaw > 0 || failedRaw > 0)
+            ? passedRaw
+            : Math.max(0, checkedRaw - failedRaw);
         const effectiveFailed = failedRaw > 0 ? failedRaw : Math.max(0, checkedRaw - effectivePassed);
         const effectiveChecked = Math.max(checkedRaw, effectivePassed + effectiveFailed);
         const inspDate = parseYmd(getCell(row, cDate));
