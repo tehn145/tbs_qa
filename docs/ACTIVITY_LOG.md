@@ -423,3 +423,11 @@
   - Sửa [api/claims/route.ts](file:///d:/tbs_qc/src/app/api/claims/route.ts): Tự động gộp các bản ghi cũ dạng `QIR# XXX (TBS)` khi trả về `GET`, giảm đúng **22 → 17 Claim** ngay cả trước khi upload lại Excel.
   - Sửa [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx): Đổi đơn vị mặc định của **Anh Oai** từ `TAM` → `MET` (**`Feet`**).
   - Sửa [tracking-template/route.ts](file:///d:/tbs_qc/src/app/api/export/tracking-template/route.ts): Thêm **`KHÁC — Lỗi khác (tự ghi)`** và bật `showErrorMessage: false` cho cả **4 mẫu Excel QA**.
+
+## `[2026-12-24]` — Quyền Chỉnh Sửa, Xóa & Lùi Bước LAB Cho Vũ & Admin (`v3.5.0`)
+- **Backend [api/lab/route.ts](file:///d:/tbs_qc/src/app/api/lab/route.ts):**
+  - Thêm action **`MANAGER_EDIT`** dành cho **Trưởng phòng LAB (`LAB_MANAGER` — Lê Trường Vũ)** & **Admin (`ADMIN`)**: sửa mọi thông tin phiếu, đổi `facility`, `result`, **lùi/chuyển bất kỳ trạng thái luồng nào** (`READY_FOR_TEST`, `TESTING`, `TESTED_PENDING_RESULT`, `FAIL_WAIT_RETEST`, `COMPLETED`), tự động đồng bộ cờ `isFinalPass` / `failureCode` / `samplesFailed` và ghi **Audit Log**.
+  - Mở quyền cho **Vũ** ngang **Admin** trên `START_TEST`, `FINISH_TEST_PENDING_RESULT`, `ENTER_RESULT`, `MARK_CUT` và **`DELETE /api/lab`**.
+- **Giao diện [lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx):**
+  - Bỏ chế độ `isReadOnly` cho `LAB_MANAGER` (chỉ còn `DIRECTOR` chỉ xem).
+  - Thêm icon **Bút chì (`Pencil`)** cạnh icon **Thùng rác (`Trash2`)** ở bảng chính cho **Vũ & Admin** → mở modal **`Chỉnh sửa / Lùi bước phiếu LAB`** có 4 nút chuyển nhanh 1 chạm: `← Lùi về Chờ Hiệu test`, `← Lùi về Chờ nhập KQ`, `Cần Retest (FAIL)`, `Hoàn thành (PASS)`.

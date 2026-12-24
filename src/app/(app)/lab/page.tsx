@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   FlaskConical,
   Paperclip,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -186,6 +187,27 @@ export default function LabPage() {
     note: "",
   });
 
+  // Manager Edit / Rollback modal (Vũ & Admin)
+  const [editTarget, setEditTarget] = useState<LabTestRecord | null>(null);
+  const [editForm, setEditForm] = useState({
+    workflowStage: "READY_FOR_TEST" as LabTestRecord["workflowStage"],
+    result: "PENDING" as "PENDING" | "PASS" | "FAIL",
+    facility: "LAB_31" as LabFacilityCode,
+    brand: "MERRELL" as LabBrand,
+    styleCode: "",
+    submissionNo: "",
+    materialName: "",
+    colorway: "",
+    vendor: "",
+    testDate: todayYmd(),
+    testStage: "FIRST_TEST" as LabTestStage,
+    retestRound: 1,
+    failureCode: "",
+    actualValue: "",
+    conditionSummary: "",
+    note: "",
+  });
+
   // Cut quantities inline per WAITING_CUT row (Tân)
   const [cutQtyMap, setCutQtyMap] = useState<Record<string, number>>({});
 
@@ -299,12 +321,13 @@ export default function LabPage() {
   }, [me, adminScope]);
 
   const meta = SCOPE_META[activeScope] || SCOPE_META.LAB_MANAGER;
-  const isReadOnly = me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
+  const canManageLab = me?.role === "ADMIN" || me?.role === "LAB_MANAGER";
+  const isReadOnly = me?.role === "DIRECTOR";
   const isExec = me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
-  const canDoCut = me?.role === "ADMIN" || activeScope === "LAB_TAN_CUT";
-  const canDoExecute = me?.role === "ADMIN" || activeScope === "LAB_HIEU_SKU";
+  const canDoCut = canManageLab || activeScope === "LAB_TAN_CUT";
+  const canDoExecute = canManageLab || activeScope === "LAB_HIEU_SKU";
   const canEnterResult =
-    me?.role === "ADMIN" ||
+    canManageLab ||
     ["LAB_LONG_PROP65", "LAB_UYEN_31_SLIP", "LAB_HA_COMPOUND_34"].includes(activeScope);
 
   const showNotice = (ok: boolean, msg: string) => {
@@ -385,6 +408,54 @@ export default function LabPage() {
     }
     setResultTarget(null);
     showNotice(true, `Đã nhập kết quả ${json.item.result} cho ${json.item.reportNo}!`);
+    load();
+  };
+
+  const openEditModal = (rec: LabTestRecord) => {
+    setEditTarget(rec);
+    setEditForm({
+      workflowStage: rec.workflowStage || "COMPLETED",
+      result: rec.result,
+      facility: rec.facility,
+      brand: rec.brand || "MERRELL",
+      styleCode: rec.styleCode || "",
+      submissionNo: rec.submissionNo || "",
+      materialName: rec.materialName || "",
+      colorway: rec.colorway || "",
+      vendor: rec.vendor || "",
+      testDate: rec.testDate || todayYmd(),
+      testStage: rec.testStage || "FIRST_TEST",
+      retestRound: rec.retestRound || 1,
+      failureCode: rec.failureCode || "",
+      actualValue: rec.actualValue || "",
+      conditionSummary: rec.conditionSummary || "",
+      note: "",
+    });
+  };
+
+  const submitEditModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    const res = await fetch("/api/lab", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: editTarget.id,
+        action: "MANAGER_EDIT",
+        ...editForm,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      showNotice(false, json.error || "Không thể cập nhật phiếu LAB.");
+      return;
+    }
+    setEditTarget(null);
+    const wfKey = (json.item.workflowStage || "COMPLETED") as keyof typeof LAB_WORKFLOW_LABELS;
+    showNotice(
+      true,
+      `Đã cập nhật phiếu ${json.item.reportNo} → ${LAB_WORKFLOW_LABELS[wfKey]} (${json.item.result}).`
+    );
     load();
   };
 
@@ -1208,15 +1279,25 @@ export default function LabPage() {
                       >
                         {t.result === "PENDING" ? "CHỜ KQ" : t.result}
                       </span>
-                      {me?.role === "ADMIN" && (
-                        <button
-                          type="button"
-                          onClick={() => deleteLab(t.id, t.reportNo)}
-                          title={`Admin xóa phiếu ${t.reportNo}`}
-                          className="rounded-lg p-1 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      {canManageLab && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(t)}
+                            title={`Sửa / Lùi bước phiếu ${t.reportNo}`}
+                            className="rounded-lg p-1 text-blue-600 hover:bg-blue-50"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteLab(t.id, t.reportNo)}
+                            title={`Xóa phiếu ${t.reportNo}`}
+                            className="rounded-lg p-1 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>
@@ -1808,6 +1889,191 @@ export default function LabPage() {
                 className="rounded-xl bg-[#008744] px-5 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
               >
                 Lưu &amp; chuyển tiếp
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: MANAGER EDIT / ROLLBACK (VŨ & ADMIN) ==================== */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={submitEditModal}
+            className="max-h-[92vh] w-full max-w-2xl space-y-3.5 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#0f172a]">
+                  Chỉnh sửa / Lùi bước phiếu LAB — {editTarget.reportNo}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Quyền Trưởng phòng LAB (Lê Trường Vũ) &amp; Admin · Mọi thay đổi đều lưu vào Audit Log
+                </p>
+              </div>
+              <button type="button" onClick={() => setEditTarget(null)}>
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+
+            {/* Quick 1-click rollback shortcuts */}
+            <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-200">
+              <span className="mr-1 self-center text-[11px] font-bold text-slate-500">Chuyển nhanh:</span>
+              <button
+                type="button"
+                onClick={() => setEditForm((p) => ({ ...p, workflowStage: "READY_FOR_TEST", result: "PENDING", failureCode: "" }))}
+                className="rounded-lg bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-200"
+              >
+                ← Lùi về Chờ Hiệu test
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditForm((p) => ({ ...p, workflowStage: "TESTED_PENDING_RESULT", result: "PENDING", failureCode: "" }))}
+                className="rounded-lg bg-purple-100 px-2.5 py-1 text-[11px] font-bold text-purple-800 hover:bg-purple-200"
+              >
+                ← Lùi về Chờ nhập KQ
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditForm((p) => ({ ...p, workflowStage: "FAIL_WAIT_RETEST", result: "FAIL" }))}
+                className="rounded-lg bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800 hover:bg-rose-200"
+              >
+                Cần Retest (FAIL)
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditForm((p) => ({ ...p, workflowStage: "COMPLETED", result: "PASS", failureCode: "" }))}
+                className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
+              >
+                Hoàn thành (PASS)
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Trạng thái luồng</label>
+                <select
+                  value={editForm.workflowStage || "READY_FOR_TEST"}
+                  onChange={(e) => setEditForm((p) => ({ ...p, workflowStage: e.target.value as LabTestRecord["workflowStage"] }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="READY_FOR_TEST">Chờ Hiệu test</option>
+                  <option value="TESTING">Đang test</option>
+                  <option value="TESTED_PENDING_RESULT">Chờ nhập kết quả</option>
+                  <option value="FAIL_WAIT_RETEST">FAIL — Chờ Retest</option>
+                  <option value="COMPLETED">Hoàn thành</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Kết quả</label>
+                <select
+                  value={editForm.result}
+                  onChange={(e) => setEditForm((p) => ({ ...p, result: e.target.value as "PENDING" | "PASS" | "FAIL" }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="PENDING">CHỜ KQ (PENDING)</option>
+                  <option value="PASS">PASS (Đạt)</option>
+                  <option value="FAIL">FAIL (Không đạt)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Phòng LAB</label>
+                <select
+                  value={editForm.facility}
+                  onChange={(e) => setEditForm((p) => ({ ...p, facility: e.target.value as LabFacilityCode }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="LAB_31">Lab Mẫu 3.1</option>
+                  <option value="LAB_32">Lab Mẫu 3.2</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Stock / ID</label>
+                <input
+                  value={editForm.styleCode}
+                  onChange={(e) => setEditForm((p) => ({ ...p, styleCode: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">SUB#</label>
+                <input
+                  value={editForm.submissionNo}
+                  onChange={(e) => setEditForm((p) => ({ ...p, submissionNo: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Material Name</label>
+                <input
+                  value={editForm.materialName}
+                  onChange={(e) => setEditForm((p) => ({ ...p, materialName: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Màu</label>
+                <input
+                  value={editForm.colorway}
+                  onChange={(e) => setEditForm((p) => ({ ...p, colorway: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Mã lỗi (nếu FAIL)</label>
+                <input
+                  value={editForm.failureCode}
+                  onChange={(e) => setEditForm((p) => ({ ...p, failureCode: e.target.value }))}
+                  placeholder="VD: WTM30 / lỗi khác..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Số thực tế đo</label>
+                <input
+                  value={editForm.actualValue}
+                  onChange={(e) => setEditForm((p) => ({ ...p, actualValue: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600">Comment / Ghi chú phiếu</label>
+              <textarea
+                rows={2}
+                value={editForm.conditionSummary}
+                onChange={(e) => setEditForm((p) => ({ ...p, conditionSummary: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600">Lý do chỉnh sửa / lùi bước (ghi Audit Log)</label>
+              <input
+                value={editForm.note}
+                onChange={(e) => setEditForm((p) => ({ ...p, note: e.target.value }))}
+                placeholder="VD: Nhập nhầm trạng thái, lùi về cho Hiệu test lại..."
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#008744] px-5 py-2 text-xs font-bold text-white hover:bg-[#15803d]"
+              >
+                Lưu thay đổi
               </button>
             </div>
           </form>

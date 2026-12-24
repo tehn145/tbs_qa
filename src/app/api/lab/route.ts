@@ -100,11 +100,11 @@ const CreateLabSchema = z.object({
 
 const WorkflowPatchSchema = z.object({
   id: z.string().min(1),
-  action: z.enum(["MARK_CUT", "START_TEST", "FINISH_TEST_PENDING_RESULT", "ENTER_RESULT"]),
+  action: z.enum(["MARK_CUT", "START_TEST", "FINISH_TEST_PENDING_RESULT", "ENTER_RESULT", "MANAGER_EDIT"]),
   cutQty: z.number().int().min(1).optional(),
   note: z.string().optional(),
-  // Fields for ENTER_RESULT (Long / Uyên / Hà / Admin)
-  result: z.enum(["PASS", "FAIL"]).optional(),
+  // Fields for ENTER_RESULT (Long / Uyên / Hà / Vũ / Admin)
+  result: z.enum(["PASS", "FAIL", "PENDING"]).optional(),
   testStage: z.enum(["FIRST_TEST", "RETEST"]).optional(),
   retestRound: z.number().int().min(1).max(20).optional(),
   failureCode: z.string().optional(),
@@ -117,6 +117,16 @@ const WorkflowPatchSchema = z.object({
   bondingResult: z.string().optional(),
   flexingResult: z.string().optional(),
   attachmentName: z.string().optional(),
+  // Extra fields for MANAGER_EDIT (Vũ / Admin rollback & full edit)
+  workflowStage: z.enum(["WAITING_CUT", "READY_FOR_TEST", "TESTING", "TESTED_PENDING_RESULT", "FAIL_WAIT_RETEST", "COMPLETED"]).optional(),
+  styleCode: z.string().optional(),
+  submissionNo: z.string().optional(),
+  materialName: z.string().optional(),
+  colorway: z.string().optional(),
+  vendor: z.string().optional(),
+  brand: z.enum(["CAT", "MERRELL", "SAUCONY", "OTHER"]).optional(),
+  testDate: z.string().optional(),
+  conditionSummary: z.string().optional(),
 });
 
 export async function GET(req: Request) {
@@ -499,8 +509,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
-    return NextResponse.json({ error: "Tài khoản quản lý/PGĐ ở chế độ xem giám sát (Read-only)." }, { status: 403 });
+  if (session.role === "DIRECTOR") {
+    return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ xem giám sát (Read-only)." }, { status: 403 });
   }
   if (!canAccessLab(session)) {
     return NextResponse.json({ error: "Không có quyền cập nhật quy trình LAB." }, { status: 403 });
@@ -523,9 +533,11 @@ export async function PATCH(req: Request) {
   const prevStage = record.workflowStage;
   const prevResult = record.result;
 
+  const isLabAdmin = session.role === "ADMIN" || session.role === "LAB_MANAGER";
+
   if (d.action === "MARK_CUT") {
-    if (session.role !== "ADMIN" && session.taskScope !== "LAB_TAN_CUT") {
-      return NextResponse.json({ error: "Chỉ chị Thái Thị Tân hoặc Admin được xác nhận đã cắt liệu." }, { status: 403 });
+    if (!isLabAdmin && session.taskScope !== "LAB_TAN_CUT") {
+      return NextResponse.json({ error: "Chỉ chị Thái Thị Tân, anh Vũ hoặc Admin được xác nhận đã cắt liệu." }, { status: 403 });
     }
     record.workflowStage = "READY_FOR_TEST";
     record.cutByName = actor.fullName;
@@ -535,8 +547,8 @@ export async function PATCH(req: Request) {
     record.result = "PENDING";
     record.conditionSummary = `Đã cắt ${record.cutQty} liệu bởi ${actor.fullName}${d.note ? ` (${d.note})` : ""} — Chờ Hiệu test`;
   } else if (d.action === "START_TEST") {
-    if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
-      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được nhấn Bắt đầu test." }, { status: 403 });
+    if (!isLabAdmin && session.taskScope !== "LAB_HIEU_SKU") {
+      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu, anh Vũ hoặc Admin được nhấn Bắt đầu test." }, { status: 403 });
     }
     // Single-click flow: Hiệu clicks "Bắt đầu test" once -> immediately ready for Long/Uyên/Hà to enter results
     record.workflowStage = "TESTED_PENDING_RESULT";
@@ -547,8 +559,8 @@ export async function PATCH(req: Request) {
     const commentPart = record.conditionSummary ? ` | Comment: ${record.conditionSummary.replace(/^.*Comment:\s*/i, "")}` : "";
     record.conditionSummary = `${actor.fullName} đã bắt đầu test — Chờ nhập kết quả${commentPart}${d.note ? ` · ${d.note}` : ""}`;
   } else if (d.action === "FINISH_TEST_PENDING_RESULT") {
-    if (session.role !== "ADMIN" && session.taskScope !== "LAB_HIEU_SKU") {
-      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu hoặc Admin được chuyển mẫu sang chờ kết quả." }, { status: 403 });
+    if (!isLabAdmin && session.taskScope !== "LAB_HIEU_SKU") {
+      return NextResponse.json({ error: "Chỉ anh Bùi Văn Hiệu, anh Vũ hoặc Admin được chuyển mẫu sang chờ kết quả." }, { status: 403 });
     }
     record.workflowStage = "TESTED_PENDING_RESULT";
     record.testedByName = actor.fullName;
@@ -557,13 +569,13 @@ export async function PATCH(req: Request) {
     record.result = "PENDING"; // Explicitly NO pass/fail result yet!
     record.conditionSummary = `Đã test xong bởi ${actor.fullName} — Chờ Long / Uyên / Hà nhập kết quả PASS/FAIL${d.note ? ` · ${d.note}` : ""}`;
   } else if (d.action === "ENTER_RESULT") {
-    if (session.role !== "ADMIN" && !RESULT_SCOPES.has(session.taskScope || "")) {
+    if (!isLabAdmin && !RESULT_SCOPES.has(session.taskScope || "")) {
       return NextResponse.json(
-        { error: "Chỉ Long, Uyên, Hà (hoặc Admin) được nhập kết quả PASS/FAIL." },
+        { error: "Chỉ Long, Uyên, Hà, anh Vũ (hoặc Admin) được nhập kết quả PASS/FAIL." },
         { status: 403 }
       );
     }
-    if (!d.result) {
+    if (!d.result || d.result === "PENDING") {
       return NextResponse.json({ error: "Vui lòng chọn kết quả PASS hoặc FAIL." }, { status: 400 });
     }
     let nextResult: "PASS" | "FAIL" = d.result;
@@ -617,6 +629,63 @@ export async function PATCH(req: Request) {
         createdAt: nowIso,
       });
     }
+  } else if (d.action === "MANAGER_EDIT") {
+    if (!isLabAdmin) {
+      return NextResponse.json(
+        { error: "Chỉ Trưởng phòng LAB (Lê Trường Vũ) hoặc Admin được chỉnh sửa / lùi bước phiếu LAB." },
+        { status: 403 }
+      );
+    }
+    if (d.workflowStage) record.workflowStage = d.workflowStage;
+    if (d.result) record.result = d.result;
+    if (d.facility) record.facility = d.facility;
+    if (d.styleCode !== undefined && d.styleCode.trim()) record.styleCode = d.styleCode.trim().toUpperCase();
+    if (d.submissionNo !== undefined) record.submissionNo = d.submissionNo.trim() || undefined;
+    if (d.materialName !== undefined) record.materialName = d.materialName.trim();
+    if (d.colorway !== undefined) record.colorway = d.colorway.trim();
+    if (d.vendor !== undefined) record.vendor = d.vendor.trim() || undefined;
+    if (d.brand) record.brand = d.brand;
+    if (d.testDate && /^\d{4}-\d{2}-\d{2}$/.test(d.testDate)) record.testDate = d.testDate;
+    if (d.testStage) record.testStage = d.testStage;
+    if (d.retestRound !== undefined) record.retestRound = d.retestRound;
+    if (d.actualValue !== undefined) record.actualValue = d.actualValue.trim() || undefined;
+    if (d.conditionSummary !== undefined) record.conditionSummary = d.conditionSummary.trim();
+
+    // Keep state consistent when rolling back or forcing status
+    if (d.workflowStage === "READY_FOR_TEST" || d.workflowStage === "WAITING_CUT") {
+      record.result = d.result || "PENDING";
+      if (record.result === "PENDING") {
+        record.isFinalPass = false;
+        record.failureCode = undefined;
+        record.resultByName = undefined;
+        record.testedByName = undefined;
+        record.samplesFailed = 0;
+      }
+    } else if (d.workflowStage === "TESTING" || d.workflowStage === "TESTED_PENDING_RESULT") {
+      record.result = d.result || "PENDING";
+      if (record.result === "PENDING") {
+        record.isFinalPass = false;
+        record.failureCode = undefined;
+        record.resultByName = undefined;
+        record.samplesFailed = 0;
+      }
+    } else if (record.result === "PASS") {
+      record.isFinalPass = true;
+      record.failureCode = undefined;
+      record.samplesFailed = 0;
+      if (!d.workflowStage) record.workflowStage = "COMPLETED";
+    } else if (record.result === "FAIL") {
+      record.isFinalPass = false;
+      record.failureCode = d.failureCode?.trim() || record.failureCode || undefined;
+      record.samplesFailed = Math.max(1, record.samplesFailed || 1);
+      if (!d.workflowStage) record.workflowStage = "FAIL_WAIT_RETEST";
+    } else if (d.failureCode !== undefined) {
+      record.failureCode = d.failureCode.trim() || undefined;
+    }
+
+    if (d.note?.trim()) {
+      record.conditionSummary = `${record.conditionSummary ? `${record.conditionSummary} · ` : ""}[${actor.fullName}: ${d.note.trim()}]`;
+    }
   }
 
   record.updatedAt = nowIso;
@@ -647,8 +716,8 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN") {
-    return NextResponse.json({ error: "Chỉ Quản trị viên (Admin) mới có quyền xóa phiếu LAB." }, { status: 403 });
+  if (session.role !== "ADMIN" && session.role !== "LAB_MANAGER") {
+    return NextResponse.json({ error: "Chỉ Trưởng phòng LAB (Lê Trường Vũ) hoặc Admin mới có quyền xóa phiếu LAB." }, { status: 403 });
   }
 
   const url = new URL(req.url);
