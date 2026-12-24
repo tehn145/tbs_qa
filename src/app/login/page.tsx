@@ -138,6 +138,19 @@ export default function LoginPage() {
 
         <div className="mx-auto my-auto w-full max-w-md py-6">
           <header className="mb-6">
+            <div className="mb-4 flex items-center gap-4">
+              <img
+                src="/images/tbs-logo.png"
+                alt="Logo TBS Group"
+                className="h-10 w-auto object-contain"
+              />
+              <span className="h-7 w-px bg-slate-200" aria-hidden="true" />
+              <img
+                src="/images/www-logo.png"
+                alt="Logo Chuỗi WWW"
+                className="h-10 w-auto object-contain"
+              />
+            </div>
             <h2 className="font-display text-2xl font-bold text-[#0f172a]">Đăng nhập hệ thống</h2>
             <p className="mt-1 text-sm text-[#475569]">Vui lòng nhập tài khoản nội bộ TBS Group để bắt đầu làm việc.</p>
           </header>
