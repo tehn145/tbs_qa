@@ -47,6 +47,43 @@ const CreateClaimSchema = z.object({
   dueDate: z.string().optional(),
 });
 
+function baseQirNo(claimNo: string): string {
+  return claimNo.replace(/\s*\([^)]+\)\s*$/, "").trim().toUpperCase();
+}
+
+function groupClaimsByQir(list: QualityClaim[], exchangeRateVnd: number): QualityClaim[] {
+  const map = new Map<string, QualityClaim>();
+  for (const c of list) {
+    const key = baseQirNo(c.claimNo);
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, {
+        ...c,
+        claimNo: key,
+        tbsNo: normalizeTbsNos(c.tbsNo),
+      });
+    } else {
+      const mergedTbs = normalizeTbsNos([existing.tbsNo, c.tbsNo].filter(Boolean).join(", "));
+      const lotQty = (existing.lotQty || 0) + (c.lotQty || 0);
+      const claimQty = (existing.claimQty || 0) + (c.claimQty || 0);
+      const bGradeQty = (existing.bGradeQty || 0) + (c.bGradeQty || 0);
+      const cGradeQty = (existing.cGradeQty || 0) + (c.cGradeQty || 0);
+      const amountUsd = Number(((existing.amountUsd || 0) + (c.amountUsd || 0)).toFixed(2));
+      map.set(key, {
+        ...existing,
+        tbsNo: mergedTbs,
+        lotQty,
+        claimQty,
+        bGradeQty,
+        cGradeQty,
+        amountUsd,
+        amountVnd: Math.round(amountUsd * exchangeRateVnd),
+      });
+    }
+  }
+  return Array.from(map.values());
+}
+
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -58,7 +95,7 @@ export async function GET(req: Request) {
   const q = url.searchParams.get("q")?.trim().toLowerCase();
 
   const state = readStore();
-  let items = [...state.claims];
+  let items = groupClaimsByQir([...state.claims], state.exchangeRateVnd);
   if (year && year !== "ALL") items = items.filter((c) => String(c.claimYear) === year);
   if (q) {
     items = items.filter((c) => {

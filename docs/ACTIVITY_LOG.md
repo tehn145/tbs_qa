@@ -418,3 +418,8 @@
 - **Claims Bảo ([api/claims/route.ts](file:///d:/tbs_qc/src/app/api/claims/route.ts), [claims/page.tsx](file:///d:/tbs_qc/src/app/(app)/claims/page.tsx)):**
   - Chuẩn hóa nhiều **`TBS No`** (phân tách bằng `,` `;` `/` hoặc xuống dòng, tự loại trùng & viết in hoa) trên cùng 1 **`QIR#`**.
   - Hiển thị từng `TBS No` thành nhãn xanh riêng + nút **`+ TBS`** sửa/bổ sung nhanh ngay trên dòng Claim (lưu vết vào `editHistory`) + tìm kiếm được theo `TBS No`.
+- **Gộp theo `QIR#` cả khi Import Excel lẫn Hiển thị (`v3.4.4`):**
+  - Sửa [import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts): Bỏ ghép `(${tbsNo})` vào `claimNo`; gộp mọi dòng trùng `QIR#` thành **1 Claim duy nhất** (gom đủ `TBS No`, cộng `Qty`, `Claim Qty`, `USD`).
+  - Sửa [api/claims/route.ts](file:///d:/tbs_qc/src/app/api/claims/route.ts): Tự động gộp các bản ghi cũ dạng `QIR# XXX (TBS)` khi trả về `GET`, giảm đúng **22 → 17 Claim** ngay cả trước khi upload lại Excel.
+  - Sửa [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx): Đổi đơn vị mặc định của **Anh Oai** từ `TAM` → `MET` (**`Feet`**).
+  - Sửa [tracking-template/route.ts](file:///d:/tbs_qc/src/app/api/export/tracking-template/route.ts): Thêm **`KHÁC — Lỗi khác (tự ghi)`** và bật `showErrorMessage: false` cho cả **4 mẫu Excel QA**.

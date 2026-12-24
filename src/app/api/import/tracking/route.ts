@@ -829,39 +829,94 @@ export async function POST(req: Request) {
       recordMapped("Charge back", normHeaders, cUsd);
       recordMapped("Status", normHeaders, cStatus);
 
-      const claimExistingNos = new Set(state.claims.map((c) => c.claimNo));
+      const claimByNo = new Map<string, (typeof state.claims)[number]>();
+      for (const c of state.claims) claimByNo.set(c.claimNo.trim().toUpperCase(), c);
+      const previewMerged = new Map<string, { tbsSet: Set<string>; usd: number }>();
+
+      const mergeTbsList = (existing: string | undefined, incoming: string): { merged: string; added: boolean } => {
+        const set = new Set(
+          (existing || "")
+            .split(/[,;/\n\r]+/)
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean)
+        );
+        let added = false;
+        for (const tok of incoming.split(/[,;/\n\r]+/)) {
+          const clean = tok.trim().toUpperCase();
+          if (clean && !set.has(clean)) {
+            set.add(clean);
+            added = true;
+          }
+        }
+        return { merged: Array.from(set).join(", "), added };
+      };
 
       for (let r = startRow; r <= endRow; r++) {
         const row = ws.getRow(r);
-        const claimNoRaw = getCell(row, cNo).toUpperCase();
-        const tbsNo = getCell(row, cTbs).toUpperCase();
+        const claimNoRaw = getCell(row, cNo).toUpperCase().trim();
+        const tbsNo = getCell(row, cTbs).toUpperCase().trim();
         const style = getCell(row, cStyle).toUpperCase();
         if (!style) continue;
-        const uniqueClaimNo = claimNoRaw && claimNoRaw !== "DISMISSED" ? (tbsNo ? `${claimNoRaw} (${tbsNo})` : claimNoRaw) : tbsNo || `CLM-${ws.name}-${r}`;
+        // Group strictly by QIR# / Claim No so 1 QIR with multiple TBS No. stays ONE claim!
+        const baseClaimNo =
+          claimNoRaw && claimNoRaw !== "DISMISSED"
+            ? claimNoRaw
+            : tbsNo || `CLM-${ws.name}-${r}`;
         const usd = parseNum(getCell(row, cUsd), 0);
+        const lotQty = parseNum(getCell(row, cLot), 0);
+        const claimQty = parseNum(getCell(row, cClaimQty), 0);
         const dismissedFlag =
           isDismissedSheet ||
           stripAccents(claimNoRaw).includes("dismiss") ||
           stripAccents(getCell(row, cDis)).includes("dismiss") ||
           stripAccents(getCell(row, cDis)).includes("mien");
-        if (claimExistingNos.has(uniqueClaimNo)) {
+
+        const existing = claimByNo.get(baseClaimNo);
+        if (existing) {
+          const { merged, added } = mergeTbsList(existing.tbsNo, tbsNo);
+          if (added && !isPreview) {
+            existing.tbsNo = merged || existing.tbsNo;
+            existing.lotQty = (existing.lotQty || 0) + lotQty;
+            existing.claimQty = (existing.claimQty || 0) + claimQty;
+            existing.amountUsd = Number(((existing.amountUsd || 0) + usd).toFixed(2));
+            existing.amountVnd = Math.round(existing.amountUsd * state.exchangeRateVnd);
+            existing.updatedAt = nowIso;
+          }
           dupCount++;
           pushPreview({
             rowNo: r,
             sheet: ws.name,
             status: "DUP",
-            reason: "Đã có trên hệ thống",
-            cells: { claimNo: uniqueClaimNo, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
+            reason: added ? `Gộp TBS (${tbsNo}) vào ${baseClaimNo}` : "Đã có trên hệ thống",
+            cells: { claimNo: `${baseClaimNo}${tbsNo ? ` · ${tbsNo}` : ""}`, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
           });
           continue;
         }
-        claimExistingNos.add(uniqueClaimNo);
+
+        if (isPreview) {
+          const pEntry = previewMerged.get(baseClaimNo);
+          if (pEntry) {
+            const added = Boolean(tbsNo && !pEntry.tbsSet.has(tbsNo));
+            if (tbsNo) pEntry.tbsSet.add(tbsNo);
+            if (added) pEntry.usd += usd;
+            dupCount++;
+            pushPreview({
+              rowNo: r,
+              sheet: ws.name,
+              status: "DUP",
+              reason: added ? `Gộp TBS (${tbsNo}) vào ${baseClaimNo}` : "Trùng dòng trong file",
+              cells: { claimNo: `${baseClaimNo}${tbsNo ? ` · ${tbsNo}` : ""}`, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
+            });
+            continue;
+          }
+          previewMerged.set(baseClaimNo, { tbsSet: new Set(tbsNo ? [tbsNo] : []), usd });
+        }
 
         pushPreview({
           rowNo: r,
           sheet: ws.name,
           status: "NEW",
-          cells: { claimNo: uniqueClaimNo, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
+          cells: { claimNo: `${baseClaimNo}${tbsNo ? ` · ${tbsNo}` : ""}`, style, usd: `$${usd.toLocaleString("en-US")}`, type: dismissedFlag ? "Miễn phạt" : "Active", issue: (getCell(row, cIssue) || "—").slice(0, 70) },
         });
         importedCount++;
         if (isPreview) continue;
@@ -872,20 +927,20 @@ export async function POST(req: Request) {
           : statusRaw.includes("DONE")
           ? "CLOSED"
           : "OPEN";
-        state.claims.unshift({
+        const newClaim = {
           id: `clm_imp_${Date.now()}_${r}_${Math.random().toString(36).slice(2, 5)}`,
-          claimNo: uniqueClaimNo,
+          claimNo: baseClaimNo,
           claimYear: parseNum(getCell(row, cYear), 2026),
-          tbsNo: tbsNo || undefined,
+          tbsNo: mergeTbsList(undefined, tbsNo).merged || undefined,
           shipToCountry: getCell(row, cCountry) || undefined,
           sapNo: getCell(row, cSap).toUpperCase() || undefined,
-          poNumber: getCell(row, cSap).toUpperCase() || uniqueClaimNo,
+          poNumber: getCell(row, cSap).toUpperCase() || baseClaimNo,
           styleCode: style,
           sku: getCell(row, cSku).toUpperCase() || undefined,
           upperColor: getCell(row, cColor).toUpperCase() || undefined,
           customerName: getCell(row, cCustomer) || "WWW",
-          lotQty: parseNum(getCell(row, cLot), 0),
-          claimQty: parseNum(getCell(row, cClaimQty), 0),
+          lotQty,
+          claimQty,
           sewingLine: getCell(row, cSew) || undefined,
           lastingLine: getCell(row, cLast) || undefined,
           responsibleWorkshopId: "ws-last",
@@ -902,7 +957,9 @@ export async function POST(req: Request) {
           createdAt: nowIso,
           updatedAt: nowIso,
           editHistory: [],
-        });
+        };
+        state.claims.unshift(newClaim);
+        claimByNo.set(baseClaimNo, newClaim);
       }
     }
   }
