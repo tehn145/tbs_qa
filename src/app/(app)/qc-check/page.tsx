@@ -292,6 +292,25 @@ export default function QcCheckPage() {
     [master]
   );
 
+  const setDefectQty = useCallback(
+    (codeId: string, nextQty: number) => {
+      const def = master?.defectCodes.find((d) => d.id === codeId);
+      if (!def) return;
+      const safeQty = Math.max(0, Math.floor(Number.isFinite(nextQty) ? nextQty : 0));
+      setDefectsMap((prev) => {
+        const current = prev[codeId] || {
+          defectCodeId: def.id,
+          code: def.code,
+          name: def.name,
+          severity: def.defaultSeverity,
+          qty: 0,
+        };
+        return { ...prev, [codeId]: { ...current, qty: safeQty } };
+      });
+    },
+    [master]
+  );
+
   const addCustomDefect = () => {
     const clean = customDefectName.trim();
     if (!clean) return;
@@ -736,15 +755,32 @@ export default function QcCheckPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setPassedQty((q) => Math.max(0, q - 1))} className="touch-target flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-emerald-200">
-                  <Minus className="h-5 w-5" />
-                </button>
-                <button type="button" onClick={() => setPassedQty((q) => q + 1)} className="touch-target flex h-12 w-16 items-center justify-center rounded-xl bg-[#008744] text-lg font-extrabold text-white shadow-md">
-                  +1
-                </button>
-                <button type="button" onClick={() => setPassedQty((q) => q + 5)} className="touch-target flex h-12 w-16 items-center justify-center rounded-xl bg-[#15803d] text-sm font-extrabold text-white shadow-md">
-                  +5
-                </button>
+                {viewMode === "QA_OAI_MATERIAL" ? (
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-[#065f46]">Số {UNIT_LABELS[unit].toLowerCase()} OK</label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={passedQty}
+                      onChange={(e) => setPassedQty(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      placeholder="Nhập số feet OK"
+                      className="h-12 w-32 rounded-xl border border-emerald-300 bg-white px-3 text-center text-xl font-extrabold text-[#008744] tabular-nums outline-none focus:border-[#008744] focus:ring-2 focus:ring-[#008744]/20"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => setPassedQty((q) => Math.max(0, q - 1))} className="touch-target flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-emerald-200">
+                      <Minus className="h-5 w-5" />
+                    </button>
+                    <button type="button" onClick={() => setPassedQty((q) => q + 1)} className="touch-target flex h-12 w-16 items-center justify-center rounded-xl bg-[#008744] text-lg font-extrabold text-white shadow-md">
+                      +1
+                    </button>
+                    <button type="button" onClick={() => setPassedQty((q) => q + 5)} className="touch-target flex h-12 w-16 items-center justify-center rounded-xl bg-[#15803d] text-sm font-extrabold text-white shadow-md">
+                      +5
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -847,15 +883,31 @@ export default function QcCheckPage() {
                       </button>
                     </div>
                     <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="text-lg font-extrabold tabular-nums text-rose-600">{qty}</span>
-                      <div className="flex items-center gap-1.5">
-                        <button type="button" onClick={() => adjustDefect(def.id, -1)} className="touch-target flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-600">
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <button type="button" onClick={() => adjustDefect(def.id, 1)} className="touch-target flex h-11 w-16 items-center justify-center rounded-xl bg-rose-600 text-sm font-bold text-white">
-                          <Plus className="h-4 w-4" /> 1
-                        </button>
-                      </div>
+                      {viewMode === "QA_OAI_MATERIAL" ? (
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-600">Số {UNIT_LABELS[unit].toLowerCase()} lỗi</span>
+                          <input
+                            type="number"
+                            min={0}
+                            inputMode="numeric"
+                            value={qty}
+                            onChange={(e) => setDefectQty(def.id, Number(e.target.value) || 0)}
+                            className="h-10 w-24 rounded-xl border border-rose-200 bg-rose-50/40 px-2.5 text-center text-base font-extrabold text-rose-600 tabular-nums outline-none focus:border-rose-500 focus:bg-white"
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <span className="text-lg font-extrabold tabular-nums text-rose-600">{qty}</span>
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" onClick={() => adjustDefect(def.id, -1)} className="touch-target flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-600">
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <button type="button" onClick={() => adjustDefect(def.id, 1)} className="touch-target flex h-11 w-16 items-center justify-center rounded-xl bg-rose-600 text-sm font-bold text-white">
+                              <Plus className="h-4 w-4" /> 1
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
