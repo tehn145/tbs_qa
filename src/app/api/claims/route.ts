@@ -4,6 +4,20 @@ import { canAccessClaims, getSessionFromCookies, toActorSnapshot } from "@/lib/a
 import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 import type { QualityClaim } from "@/types/qms";
 
+function normalizeTbsNos(raw?: string): string {
+  if (!raw) return "";
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const token of raw.split(/[,;/\n\r]+/)) {
+    const clean = token.trim().toUpperCase();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      parts.push(clean);
+    }
+  }
+  return parts.join(", ");
+}
+
 const CreateClaimSchema = z.object({
   claimNo: z.string().min(2),
   claimYear: z.number().int().min(2020).max(2035),
@@ -51,6 +65,7 @@ export async function GET(req: Request) {
       const wsName = state.workshops.find((w) => w.id === c.responsibleWorkshopId)?.name || "";
       return (
         c.claimNo.toLowerCase().includes(q) ||
+        (c.tbsNo || "").toLowerCase().includes(q) ||
         c.poNumber.toLowerCase().includes(q) ||
         c.styleCode.toLowerCase().includes(q) ||
         c.customerName.toLowerCase().includes(q) ||
@@ -93,6 +108,7 @@ export async function POST(req: Request) {
     id: `clm_${Date.now()}`,
     ...parsed.data,
     claimNo: parsed.data.claimNo.trim().toUpperCase(),
+    tbsNo: normalizeTbsNos(parsed.data.tbsNo),
     poNumber: parsed.data.poNumber.trim().toUpperCase(),
     styleCode: parsed.data.styleCode.trim().toUpperCase(),
     exchangeRateVnd: state.exchangeRateVnd,
@@ -134,6 +150,7 @@ export async function PATCH(req: Request) {
     status?: QualityClaim["status"];
     capaAction?: string;
     rootCause4m1e?: string;
+    tbsNo?: string;
   };
   const state = readStore();
   const actor = toActorSnapshot(session);
@@ -160,13 +177,21 @@ export async function PATCH(req: Request) {
   if (body.id) {
     const claim = state.claims.find((c) => c.id === body.id);
     if (!claim) return NextResponse.json({ error: "Không tìm thấy Claim" }, { status: 404 });
-    const before = { status: claim.status, capaAction: claim.capaAction, rootCause4m1e: claim.rootCause4m1e };
+    const before = { status: claim.status, capaAction: claim.capaAction, rootCause4m1e: claim.rootCause4m1e, tbsNo: claim.tbsNo || "" };
     if (body.status) claim.status = body.status;
     if (body.capaAction !== undefined) claim.capaAction = body.capaAction;
     if (body.rootCause4m1e !== undefined) claim.rootCause4m1e = body.rootCause4m1e;
+    if (body.tbsNo !== undefined) claim.tbsNo = normalizeTbsNos(body.tbsNo);
     claim.updatedBy = actor.id;
     claim.updatedAt = new Date().toISOString();
-    claim.editHistory.push(recordEditDiff(before, { status: claim.status, capaAction: claim.capaAction, rootCause4m1e: claim.rootCause4m1e }, actor, "Cập nhật trạng thái / CAPA Claim"));
+    claim.editHistory.push(
+      recordEditDiff(
+        before,
+        { status: claim.status, capaAction: claim.capaAction, rootCause4m1e: claim.rootCause4m1e, tbsNo: claim.tbsNo || "" },
+        actor,
+        "Cập nhật trạng thái / TBS No / CAPA Claim"
+      )
+    );
 
     appendAuditLog(state, {
       entityType: "CLAIM",

@@ -412,3 +412,9 @@
 - **Nối Groq API vào [ai-service.ts](file:///d:/tbs_qc/src/lib/server/ai-service.ts)** (chuẩn OpenAI-compatible `fetch("https://api.groq.com/openai/v1/chat/completions")`, không thêm package ngoài):
   - Thứ tự ưu tiên: **Groq (`GROQ_API_KEY`, mặc định `llama-3.3-70b-versatile`) → Gemini (`GEMINI_API_KEY`) → TBS Statistical 4M1E Engine**.
 - Cập nhật `source: "groq" | "gemini" | "analytical-fallback"` trong [qms.ts](file:///d:/tbs_qc/src/types/qms.ts), hiển thị nhãn **`Groq AI`** trong [ai-copilot/page.tsx](file:///d:/tbs_qc/src/app/(app)/ai-copilot/page.tsx), cập nhật cờ `aiConfigured` tại [layout.tsx](file:///d:/tbs_qc/src/app/(app)/layout.tsx) & [me/route.ts](file:///d:/tbs_qc/src/app/api/auth/me/route.ts), và bổ sung `GROQ_API_KEY` / `GROQ_MODEL` vào [.env.example](file:///d:/tbs_qc/.env.example).
+
+## `[2026-12-24]` — Nhập Thẳng Số Feet OK/Lỗi (Anh Oai) & Hỗ Trợ Nhiều TBS No Trong 1 Claim/QIR (`v3.4.3`)
+- **Anh Oai ([qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx)):** Thay nút `+1 / +5` và `- / +1` bằng ô nhập số trực tiếp **`Số feet OK`** và **`Số feet lỗi`**.
+- **Claims Bảo ([api/claims/route.ts](file:///d:/tbs_qc/src/app/api/claims/route.ts), [claims/page.tsx](file:///d:/tbs_qc/src/app/(app)/claims/page.tsx)):**
+  - Chuẩn hóa nhiều **`TBS No`** (phân tách bằng `,` `;` `/` hoặc xuống dòng, tự loại trùng & viết in hoa) trên cùng 1 **`QIR#`**.
+  - Hiển thị từng `TBS No` thành nhãn xanh riêng + nút **`+ TBS`** sửa/bổ sung nhanh ngay trên dòng Claim (lưu vết vào `editHistory`) + tìm kiếm được theo `TBS No`.

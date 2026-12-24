@@ -102,6 +102,26 @@ export default function ClaimsPage() {
     if (res.ok) load();
   };
 
+  const splitTbsNos = (raw?: string) =>
+    (raw || "")
+      .split(/[,;/\n\r]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+
+  const handleAddTbsNo = async (claim: QualityClaim) => {
+    const input = window.prompt(
+      `Nhập thêm TBS No cho ${claim.claimNo} (nhiều mã cách nhau dấu phẩy):`,
+      claim.tbsNo || ""
+    );
+    if (input === null) return;
+    const res = await fetch("/api/claims", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: claim.id, tbsNo: input }),
+    });
+    if (res.ok) load();
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/claims", {
@@ -180,7 +200,7 @@ export default function ClaimsPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm Claim No, P/O, Style, Khách hàng, Bộ phận..."
+            placeholder="Tìm Claim No, TBS No, P/O, Style, Khách hàng, Bộ phận..."
             className="w-full rounded-xl border border-slate-200 py-2.5 pr-3 pl-10 text-xs outline-none focus:border-blue-500"
           />
         </div>
@@ -270,8 +290,27 @@ export default function ClaimsPage() {
                   <tr key={c.id} className="align-top hover:bg-slate-50/70">
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-slate-900">{c.claimNo}</div>
-                      {c.tbsNo && <div className="text-[11px] font-semibold text-[#008744]">TBS: {c.tbsNo}</div>}
-                      <div className="text-[11px] text-slate-500">Năm {c.claimYear} · {c.customerName}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {splitTbsNos(c.tbsNo).map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#008744] ring-1 ring-emerald-200"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => handleAddTbsNo(c)}
+                            title="Thêm / sửa danh sách TBS No của QIR này"
+                            className="rounded-md border border-dashed border-[#008744]/50 px-1.5 py-0.5 text-[10px] font-bold text-[#008744] hover:bg-emerald-50"
+                          >
+                            + TBS
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500">Năm {c.claimYear} · {c.customerName}</div>
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-blue-700">{c.styleCode}</div>
@@ -323,7 +362,10 @@ export default function ClaimsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <input required placeholder="Claim No (VD: QIR# 005268)" value={form.claimNo} onChange={(e) => setForm({ ...form, claimNo: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase" />
-              <input placeholder="TBS No (VD: W34496)" value={form.tbsNo} onChange={(e) => setForm({ ...form, tbsNo: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase" />
+              <div>
+                <input placeholder="TBS No (VD: W34496, W34497)" value={form.tbsNo} onChange={(e) => setForm({ ...form, tbsNo: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase" />
+                <div className="mt-0.5 text-[10px] text-slate-400">Nhập nhiều TBS No cách nhau dấu phẩy (khỏi lặp lại QIR)</div>
+              </div>
               <input placeholder="Ship to Country" value={form.shipToCountry} onChange={(e) => setForm({ ...form, shipToCountry: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               <input placeholder="WWW SAP No / P/O" value={form.sapNo} onChange={(e) => setForm({ ...form, sapNo: e.target.value, poNumber: e.target.value || form.poNumber })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase" />
               <input required placeholder="Style Name" value={form.styleCode} onChange={(e) => setForm({ ...form, styleCode: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase" />

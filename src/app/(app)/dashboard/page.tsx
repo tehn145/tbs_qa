@@ -364,6 +364,21 @@ export default function DashboardPage() {
               <h2 className="font-display flex items-center gap-2 text-base font-bold text-[#0f172a]">
                 <Sparkles className="h-5 w-5 text-[#ea580c]" /> Báo cáo AI 4M1E ({aiReport.model})
               </h2>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${
+                  aiReport.source === "groq"
+                    ? "bg-emerald-50 text-[#008744] ring-emerald-200"
+                    : aiReport.source === "gemini"
+                    ? "bg-blue-50 text-blue-700 ring-blue-200"
+                    : "bg-amber-50 text-amber-800 ring-amber-200"
+                }`}
+              >
+                {aiReport.source === "groq"
+                  ? "Groq AI Live"
+                  : aiReport.source === "gemini"
+                  ? "Gemini AI Live"
+                  : "Engine nội bộ"}
+              </span>
             </div>
             <p className="mt-3 text-sm text-[#0f172a]">{aiReport.executiveSummary}</p>
             <div className="mt-3 grid gap-3 md:grid-cols-5">

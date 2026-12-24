@@ -68,6 +68,7 @@ Dữ liệu tổng hợp:
 - Theo khung giờ: ${JSON.stringify(analytics.hourly.map((h) => ({ slot: h.slot, rate: h.defectRatePct })))}`;
 
   // 1. Primary: Groq API (free & fast)
+  let aiErrorReason = "";
   if (process.env.GROQ_API_KEY?.trim()) {
     try {
       const groq = await callGroqChat(prompt, true);
@@ -82,6 +83,7 @@ Dữ liệu tổng hợp:
         };
       }
     } catch (err) {
+      aiErrorReason = err instanceof Error ? err.message.slice(0, 120) : "Groq lỗi kết nối";
       console.error("Groq API fallback triggered:", err);
     }
   }
@@ -107,6 +109,9 @@ Dữ liệu tổng hợp:
         model: modelName,
       };
     } catch (err) {
+      if (!aiErrorReason) {
+        aiErrorReason = err instanceof Error ? err.message.slice(0, 120) : "Gemini lỗi kết nối";
+      }
       console.error("Gemini API fallback triggered:", err);
     }
   }
@@ -122,7 +127,9 @@ Dữ liệu tổng hợp:
   return {
     generatedAt: new Date().toISOString(),
     source: "analytical-fallback",
-    model: "TBS Statistical 4M1E Engine (chưa gắn GROQ_API_KEY / GEMINI_API_KEY)",
+    model: aiErrorReason
+      ? `TBS Statistical 4M1E Engine (Fallback: ${aiErrorReason})`
+      : "TBS Statistical 4M1E Engine (chưa gắn GROQ_API_KEY / GEMINI_API_KEY)",
     executiveSummary: `Trong kỳ lọc (${filterLabel}), Trung tâm Giày Mẫu đạt RFT ${analytics.kpis.rftPct}% (${rftTrendWord} ${Math.abs(analytics.kpis.mom.rftDiffPts)} điểm % so với kỳ trước), tỉ lệ lỗi ${analytics.kpis.defectRatePct}% trên ${analytics.kpis.checkedQty} đôi kiểm. Điểm nghẽn lớn nhất tập trung tại ${worstWs?.name ?? "xưởng"} với top lỗi là ${topDefect ? `[${topDefect.code}] ${topDefect.name}` : "chưa đáng kể"}.`,
     keyTrends: [
       `Top 2 mã lỗi (${topDefect?.code ?? "N/A"}${secondDefect ? `, ${secondDefect.code}` : ""}) chiếm khoảng ${secondDefect?.cumulativePct ?? topDefect?.pct ?? 0}% tổng lỗi hiển thị (quy luật Pareto 80/20).`,
