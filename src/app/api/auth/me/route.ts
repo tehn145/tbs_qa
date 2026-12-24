@@ -15,6 +15,6 @@ export async function GET() {
   return NextResponse.json({
     user: toSafeUser(user),
     backendMode: getDataBackendMode(),
-    aiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    aiConfigured: Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY),
   });
 }

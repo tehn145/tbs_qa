@@ -4,14 +4,45 @@ import type { buildDashboardAnalytics } from "./analytics";
 
 type AnalyticsPayload = ReturnType<typeof buildDashboardAnalytics>;
 
-export async function generate4m1eAnalysis(analytics: AnalyticsPayload, filterLabel: string): Promise<Ai4m1eAnalysis> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+async function callGroqChat(prompt: string, jsonMode: boolean): Promise<{ text: string; model: string } | null> {
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) return null;
+  const model = process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages: [
+        {
+          role: "system",
+          content: jsonMode
+            ? "Bạn là chuyên gia QMS ngành giày da xuất khẩu. Chỉ trả về DUY NHẤT JSON hợp lệ, không thêm markdown."
+            : "Bạn là AI Quality Copilot nội bộ của TBS Group — Trung tâm Giày Mẫu. Trả lời bằng tiếng Việt súc tích, chuyên nghiệp, bám sát số liệu được cung cấp.",
+        },
+        { role: "user", content: prompt },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Groq HTTP ${res.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = data.choices?.[0]?.message?.content?.trim() || "";
+  if (!text) return null;
+  return { text, model };
+}
 
-  if (apiKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      const prompt = `Bạn là Giám đốc Chất lượng (QMS Expert) của TBS Group — Trung tâm Giày Mẫu (ngành giày da xuất khẩu).
+export async function generate4m1eAnalysis(analytics: AnalyticsPayload, filterLabel: string): Promise<Ai4m1eAnalysis> {
+  const prompt = `Bạn là Giám đốc Chất lượng (QMS Expert) của TBS Group — Trung tâm Giày Mẫu (ngành giày da xuất khẩu).
 Hãy phân tích dữ liệu chất lượng sau (Bộ lọc: ${filterLabel}) và trả về DUY NHẤT JSON hợp lệ theo schema:
 {
   "executiveSummary": "tóm tắt điều hành 2-3 câu ngắn gọn bằng tiếng Việt",
@@ -36,6 +67,32 @@ Dữ liệu tổng hợp:
 - Top công đoạn lỗi: ${JSON.stringify(analytics.stageBreakdown.slice(0, 5))}
 - Theo khung giờ: ${JSON.stringify(analytics.hourly.map((h) => ({ slot: h.slot, rate: h.defectRatePct })))}`;
 
+  // 1. Primary: Groq API (free & fast)
+  if (process.env.GROQ_API_KEY?.trim()) {
+    try {
+      const groq = await callGroqChat(prompt, true);
+      if (groq) {
+        const cleaned = groq.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+        const parsed = JSON.parse(cleaned) as Omit<Ai4m1eAnalysis, "generatedAt" | "source" | "model">;
+        return {
+          ...parsed,
+          generatedAt: new Date().toISOString(),
+          source: "groq",
+          model: groq.model,
+        };
+      }
+    } catch (err) {
+      console.error("Groq API fallback triggered:", err);
+    }
+  }
+
+  // 2. Secondary: Google Gemini API
+  const apiKey = process.env.GEMINI_API_KEY;
+  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
       const res = await ai.models.generateContent({
         model: modelName,
         contents: prompt,
@@ -54,7 +111,7 @@ Dữ liệu tổng hợp:
     }
   }
 
-  // Deterministic analytical fallback when GEMINI_API_KEY is not configured yet
+  // Deterministic analytical fallback when neither GROQ_API_KEY nor GEMINI_API_KEY is configured yet
   const worstWs = [...analytics.workshopBreakdown].sort((a, b) => a.rftPct - b.rftPct)[0];
   const topDefect = analytics.pareto[0];
   const secondDefect = analytics.pareto[1];
@@ -65,7 +122,7 @@ Dữ liệu tổng hợp:
   return {
     generatedAt: new Date().toISOString(),
     source: "analytical-fallback",
-    model: "TBS Statistical 4M1E Engine (chưa gắn GEMINI_API_KEY)",
+    model: "TBS Statistical 4M1E Engine (chưa gắn GROQ_API_KEY / GEMINI_API_KEY)",
     executiveSummary: `Trong kỳ lọc (${filterLabel}), Trung tâm Giày Mẫu đạt RFT ${analytics.kpis.rftPct}% (${rftTrendWord} ${Math.abs(analytics.kpis.mom.rftDiffPts)} điểm % so với kỳ trước), tỉ lệ lỗi ${analytics.kpis.defectRatePct}% trên ${analytics.kpis.checkedQty} đôi kiểm. Điểm nghẽn lớn nhất tập trung tại ${worstWs?.name ?? "xưởng"} với top lỗi là ${topDefect ? `[${topDefect.code}] ${topDefect.name}` : "chưa đáng kể"}.`,
     keyTrends: [
       `Top 2 mã lỗi (${topDefect?.code ?? "N/A"}${secondDefect ? `, ${secondDefect.code}` : ""}) chiếm khoảng ${secondDefect?.cumulativePct ?? topDefect?.pct ?? 0}% tổng lỗi hiển thị (quy luật Pareto 80/20).`,
@@ -111,14 +168,8 @@ export async function answerCopilotQuestion(
   question: string,
   analytics: AnalyticsPayload,
   extraContext: string
-): Promise<{ answer: string; source: "gemini" | "analytical-fallback" }> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-
-  if (apiKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      const prompt = `Bạn là AI Quality Copilot nội bộ của TBS Group — Trung tâm Giày Mẫu (5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM).
+): Promise<{ answer: string; source: "groq" | "gemini" | "analytical-fallback" }> {
+  const prompt = `Bạn là AI Quality Copilot nội bộ của TBS Group — Trung tâm Giày Mẫu (5A Đường Đỗ Mười, Phường Dĩ An, TP.HCM).
 Trả lời bằng tiếng Việt súc tích, chuyên nghiệp, có số liệu dẫn chứng chính xác từ dữ liệu thực tế dưới đây. Không bịa số liệu không có trong dữ liệu.
 
 Dữ liệu hiện tại:
@@ -130,6 +181,25 @@ Dữ liệu hiện tại:
 
 Câu hỏi của Sếp/Quản lý: ${question}`;
 
+  // 1. Primary: Groq API (free & fast)
+  if (process.env.GROQ_API_KEY?.trim()) {
+    try {
+      const groq = await callGroqChat(prompt, false);
+      if (groq) {
+        return { answer: groq.text, source: "groq" };
+      }
+    } catch (err) {
+      console.error("Groq Copilot fallback:", err);
+    }
+  }
+
+  // 2. Secondary: Google Gemini API
+  const apiKey = process.env.GEMINI_API_KEY;
+  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
       const res = await ai.models.generateContent({ model: modelName, contents: prompt });
       return { answer: res.text || "Không có phản hồi từ AI.", source: "gemini" };
     } catch (err) {
@@ -166,6 +236,6 @@ Câu hỏi của Sếp/Quản lý: ${question}`;
 
   return {
     source: "analytical-fallback",
-    answer: `**Tình hình tổng quan Trung tâm Giày Mẫu:**\n- **RFT:** ${analytics.kpis.rftPct}% (MoM: ${analytics.kpis.mom.rftDiffPts >= 0 ? "+" : ""}${analytics.kpis.mom.rftDiffPts} điểm %)\n- **Tỉ lệ lỗi:** ${analytics.kpis.defectRatePct}% (${analytics.kpis.totalDefects} lỗi / ${analytics.kpis.checkedQty} đôi kiểm)\n- **Khu vực cần ưu tiên nhất:** ${worstWs?.name} (RFT ${worstWs?.rftPct}%)\n- **Lỗi chiếm tỉ trọng cao nhất:** ${top3[0] ? `[${top3[0].code}] ${top3[0].name} (${top3[0].qty} lỗi)` : "Không có"}\n\n*(Đang chạy động cơ phân tích nội bộ — cấu hình \`GEMINI_API_KEY\` trên Vercel để bật hội thoại AI Gemini tự do.)*`,
+    answer: `**Tình hình tổng quan Trung tâm Giày Mẫu:**\n- **RFT:** ${analytics.kpis.rftPct}% (MoM: ${analytics.kpis.mom.rftDiffPts >= 0 ? "+" : ""}${analytics.kpis.mom.rftDiffPts} điểm %)\n- **Tỉ lệ lỗi:** ${analytics.kpis.defectRatePct}% (${analytics.kpis.totalDefects} lỗi / ${analytics.kpis.checkedQty} đôi kiểm)\n- **Khu vực cần ưu tiên nhất:** ${worstWs?.name} (RFT ${worstWs?.rftPct}%)\n- **Lỗi chiếm tỉ trọng cao nhất:** ${top3[0] ? `[${top3[0].code}] ${top3[0].name} (${top3[0].qty} lỗi)` : "Không có"}\n\n*(Đang chạy động cơ phân tích nội bộ — cấu hình \`GROQ_API_KEY\` hoặc \`GEMINI_API_KEY\` trên Vercel để bật hội thoại AI tự do.)*`,
   };
 }

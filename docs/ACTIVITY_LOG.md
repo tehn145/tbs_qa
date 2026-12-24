@@ -407,3 +407,8 @@
 - **Quyền xem cho Bảo (`CLAIMS_MANAGER`):**
   - **Chị Thoa (`u-thoa`):** Mở quyền xem, tải phiếu Excel và nhắc nhở trên [qc/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/route.ts), [qc/[id]/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/route.ts), [export/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/export/route.ts), [remind/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/remind/route.ts) và dropdown [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx).
   - **Chị Tân (`/tan-cut`):** Hiện mục `Cắt liệu (Tân)` trên [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx) và cho phép `CLAIMS_MANAGER` gọi `GET /api/lab?tanOnly=1` (chỉ trả về dữ liệu `TAN_CUT` / `CUT_MATERIAL`, không lộ hàng đợi test LAB).
+
+## `[2026-12-24]` — Tích Hợp Groq AI Miễn Phí (`v3.4.2`)
+- **Nối Groq API vào [ai-service.ts](file:///d:/tbs_qc/src/lib/server/ai-service.ts)** (chuẩn OpenAI-compatible `fetch("https://api.groq.com/openai/v1/chat/completions")`, không thêm package ngoài):
+  - Thứ tự ưu tiên: **Groq (`GROQ_API_KEY`, mặc định `llama-3.3-70b-versatile`) → Gemini (`GEMINI_API_KEY`) → TBS Statistical 4M1E Engine**.
+- Cập nhật `source: "groq" | "gemini" | "analytical-fallback"` trong [qms.ts](file:///d:/tbs_qc/src/types/qms.ts), hiển thị nhãn **`Groq AI`** trong [ai-copilot/page.tsx](file:///d:/tbs_qc/src/app/(app)/ai-copilot/page.tsx), cập nhật cờ `aiConfigured` tại [layout.tsx](file:///d:/tbs_qc/src/app/(app)/layout.tsx) & [me/route.ts](file:///d:/tbs_qc/src/app/api/auth/me/route.ts), và bổ sung `GROQ_API_KEY` / `GROQ_MODEL` vào [.env.example](file:///d:/tbs_qc/.env.example).

@@ -93,7 +93,12 @@ export default function AiCopilotPage() {
               {m.text.replace(/\*\*/g, "")}
               {m.source && (
                 <div className="mt-2 text-[10px] font-semibold text-slate-400">
-                  Nguồn: {m.source === "gemini" ? "Google Gemini API" : "TBS Analytical Engine"}
+                  Nguồn:{" "}
+                  {m.source === "groq"
+                    ? "Groq AI"
+                    : m.source === "gemini"
+                    ? "Google Gemini API"
+                    : "TBS Analytical Engine"}
                 </div>
               )}
             </div>

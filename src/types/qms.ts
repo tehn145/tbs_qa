@@ -528,7 +528,7 @@ export interface DashboardFilter {
 
 export interface Ai4m1eAnalysis {
   generatedAt: string;
-  source: "gemini" | "analytical-fallback";
+  source: "groq" | "gemini" | "analytical-fallback";
   model: string;
   executiveSummary: string;
   keyTrends: string[];

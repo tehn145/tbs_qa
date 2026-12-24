@@ -14,7 +14,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   return (
     <AppShell
       user={toSafeUser(user)}
-      aiConfigured={Boolean(process.env.GEMINI_API_KEY)}
+      aiConfigured={Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY)}
       backendMode={getDataBackendMode()}
     >
       {children}
