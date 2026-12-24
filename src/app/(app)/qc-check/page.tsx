@@ -16,6 +16,7 @@ import {
   Search,
   Target,
   Trash2,
+  Upload,
   WifiOff,
 } from "lucide-react";
 import { CameraCaptureModal } from "@/components/CameraCaptureModal";
@@ -905,17 +906,44 @@ export default function QcCheckPage() {
                     <span className="text-xs font-bold text-slate-700">Ảnh minh chứng lỗi ({photos.length})</span>
                     <div className="text-[10px] text-slate-500">Đạt: không cần chụp hình · Không đạt: chụp minh chứng</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const lbl = processStageText === "KHAC" ? customProcessStage || "Khác" : processStageText;
-                      setCameraDefect({ id: "ng_photo", name: `Ảnh LỖI (Không đạt) — ${lbl}` });
-                      setCameraOpen(true);
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#ea580c] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#c2410c]"
-                  >
-                    <Camera className="h-3.5 w-3.5" /> Chụp ảnh lỗi
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-[#c2410c] hover:bg-orange-100">
+                      <Upload className="h-3.5 w-3.5" /> Chọn ảnh
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const lbl = processStageText === "KHAC" ? customProcessStage || "Khác" : processStageText;
+                          const { compressAndWatermarkSource } = await import("@/lib/watermark");
+                          const photo = await compressAndWatermarkSource(file, {
+                            styleCode: styleCode.toUpperCase(),
+                            refCode: (soNumber || "INTERNAL").toUpperCase(),
+                            workshopName: wsName,
+                            lineName: lnName,
+                            qcName: user?.fullName || "QA",
+                            defectCodeId: "ng_photo",
+                            defectCodeName: `Ảnh LỖI (Không đạt) — ${lbl}`,
+                          });
+                          setPhotos((prev) => [...prev, photo]);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lbl = processStageText === "KHAC" ? customProcessStage || "Khác" : processStageText;
+                        setCameraDefect({ id: "ng_photo", name: `Ảnh LỖI (Không đạt) — ${lbl}` });
+                        setCameraOpen(true);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#ea580c] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#c2410c]"
+                    >
+                      <Camera className="h-3.5 w-3.5" /> Chụp ảnh lỗi
+                    </button>
+                  </div>
                 </div>
                 {photos.length > 0 && (
                   <div className="grid grid-cols-2 gap-2">

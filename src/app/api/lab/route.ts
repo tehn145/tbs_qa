@@ -122,17 +122,33 @@ const WorkflowPatchSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!canAccessLab(session)) {
+  const url = new URL(req.url);
+  const tanOnly = url.searchParams.get("tanOnly") === "1";
+  const canViewTanAsClaims = session.role === "CLAIMS_MANAGER" && tanOnly;
+  if (!canAccessLab(session) && !canViewTanAsClaims) {
     return NextResponse.json(
       { error: "Chỉ nhân sự phòng LAB, Trưởng phòng LAB, PGĐ QLCL hoặc Admin mới được truy cập." },
       { status: 403 }
     );
   }
 
-  const url = new URL(req.url);
   const facility = url.searchParams.get("facility");
   const mineOnly = url.searchParams.get("mine") === "1";
   const state = readStore();
+
+  if (tanOnly) {
+    const tanItems = [...state.labTests]
+      .filter((t) => t.poNumber === "TAN_CUT" || t.taskCategory === "CUT_MATERIAL")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return NextResponse.json({
+      items: tanItems,
+      facilities: [],
+      staffKpis: [],
+      queues: { waitingCut: [], readyForTest: [], testing: [], pendingResult: [] },
+      pendingRetests: [],
+      canSeeAllLab: false,
+    });
+  }
 
   const canSeeAllLab =
     session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "LAB_MANAGER";

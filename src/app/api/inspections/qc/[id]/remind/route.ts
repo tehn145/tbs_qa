@@ -25,8 +25,8 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
   if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu kiểm." }, { status: 404 });
 
-  if (session.role === "CLAIMS_MANAGER" && !["u-diep", "u-hien", "u-oai"].includes(record.createdBy)) {
-    return NextResponse.json({ error: "Chỉ được nhắc nhở các phiếu của anh Oai, chị Điệp và chị Hiền." }, { status: 403 });
+  if (session.role === "CLAIMS_MANAGER" && !["u-diep", "u-hien", "u-oai", "u-thoa"].includes(record.createdBy)) {
+    return NextResponse.json({ error: "Chỉ được nhắc nhở các phiếu của anh Oai, chị Điệp, chị Hiền và chị Thoa." }, { status: 403 });
   }
 
   const actor = toActorSnapshot(session);

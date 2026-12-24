@@ -149,24 +149,20 @@ export function CameraCaptureModal({
                   <Camera className="h-4 w-4" /> {processing ? "Đang xử lý..." : "Chụp & Đóng dấu"}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="touch-target inline-flex items-center gap-2 rounded-xl bg-[#ea580c] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]"
-                >
+                <label className="touch-target inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#ea580c] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
                   <Upload className="h-4 w-4" /> Chọn ảnh từ máy
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    handleFile(file);
-                  }}
-                />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      handleFile(file);
+                    }}
+                  />
+                </label>
               </div>
             </>
           ) : (

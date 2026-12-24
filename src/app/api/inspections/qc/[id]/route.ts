@@ -21,7 +21,7 @@ const PatchQcSchema = z.object({
   reason: z.string().optional(),
 });
 
-const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
+const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai", "u-thoa"]);
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
@@ -37,7 +37,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     return NextResponse.json({ error: "Nhân viên QA chỉ được xem phiếu do chính mình lập." }, { status: 403 });
   }
   if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(record.createdBy)) {
-    return NextResponse.json({ error: "Chỉ được xem các phiếu đầu vào của anh Oai, chị Điệp và chị Hiền." }, { status: 403 });
+    return NextResponse.json({ error: "Chỉ được xem các phiếu của anh Oai, chị Điệp, chị Hiền và chị Thoa." }, { status: 403 });
   }
   return NextResponse.json({ record });
 }

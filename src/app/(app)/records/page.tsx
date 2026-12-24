@@ -212,19 +212,12 @@ export default function RecordsPage() {
   const isLocked24h = (createdAt: string) => (Date.now() - new Date(createdAt).getTime()) / 3600000 > 24;
   const remainingEditHours = (createdAt: string) => Math.max(0, 24 - (Date.now() - new Date(createdAt).getTime()) / 3600000);
 
-  const qaPeopleOptions =
-    user?.role === "CLAIMS_MANAGER"
-      ? [
-          { id: "u-oai", label: "Anh Oai (Vật tư Da/PU/Mesh)" },
-          { id: "u-diep", label: "Chị Điệp (Chi tiết Chặt/In/Ép/Thêu)" },
-          { id: "u-hien", label: "Chị Hiền (Giày CFM)" },
-        ]
-      : [
-          { id: "u-oai", label: "Anh Oai (Vật tư Da/PU/Mesh)" },
-          { id: "u-diep", label: "Chị Điệp (Chi tiết Chặt/In/Ép/Thêu)" },
-          { id: "u-hien", label: "Chị Hiền (Giày CFM)" },
-          { id: "u-thoa", label: "Chị Thoa (Mũ/Đế/Gò/TP)" },
-        ];
+  const qaPeopleOptions = [
+    { id: "u-oai", label: "Anh Oai (Vật tư Da/PU/Mesh)" },
+    { id: "u-diep", label: "Chị Điệp (Chi tiết Chặt/In/Ép/Thêu)" },
+    { id: "u-hien", label: "Chị Hiền (Giày CFM)" },
+    { id: "u-thoa", label: "Chị Thoa (Mũ/Đế/Gò/TP)" },
+  ];
 
   const visibleQcList = qcList.filter((r) => {
     if (personFilter && r.createdBy !== personFilter) return false;
@@ -254,7 +247,7 @@ export default function RecordsPage() {
           </h1>
             <p className="text-sm text-slate-500">
               {user?.role === "CLAIMS_MANAGER"
-                ? "Chế độ giám sát & nhắc nhở QA (anh Oai · chị Điệp · chị Hiền) — Tải từng phiếu & theo dõi KPI"
+                ? "Chế độ giám sát & nhắc nhở QA (anh Oai · chị Điệp · chị Hiền · chị Thoa) — Tải từng phiếu & theo dõi KPI"
                 : "Phiếu kiểm chỉ được chỉnh sửa trong vòng 1 ngày (24h) · Hỗ trợ tải xuống từng phiếu (.xlsx)"}
             </p>
         </div>

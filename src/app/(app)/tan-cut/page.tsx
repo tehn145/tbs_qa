@@ -41,7 +41,7 @@ export default function TanCutPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/lab");
+      const res = await fetch("/api/lab?tanOnly=1");
       if (res.ok) {
         const json = await res.json();
         const all: LabTestRecord[] = json.items || [];

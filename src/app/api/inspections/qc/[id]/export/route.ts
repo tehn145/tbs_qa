@@ -5,7 +5,7 @@ import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
 import { formatDateTimeVi, formatDateVi } from "@/lib/format";
 import { UNIT_LABELS } from "@/types/qms";
 
-const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
+const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai", "u-thoa"]);
 
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
   top: { style: "thin", color: { argb: "FFCBD5E1" } },
@@ -30,7 +30,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     return NextResponse.json({ error: "Bạn chỉ được tải phiếu do chính mình lập." }, { status: 403 });
   }
   if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(rec.createdBy)) {
-    return NextResponse.json({ error: "Chỉ được tải phiếu đầu vào của Oai, Điệp và Hiền." }, { status: 403 });
+    return NextResponse.json({ error: "Chỉ được tải phiếu của Oai, Điệp, Hiền và Thoa." }, { status: 403 });
   }
 
   const wsName = state.workshops.find((w) => w.id === rec.workshopId)?.name || rec.workshopId;

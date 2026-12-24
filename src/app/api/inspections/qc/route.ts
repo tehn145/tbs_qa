@@ -65,7 +65,7 @@ const CreateQcSchema = z.object({
   photos: z.array(PhotoSchema).default([]),
 });
 
-const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai"]);
+const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai", "u-thoa"]);
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();

@@ -399,3 +399,11 @@
   - `npm run typecheck`: **PASS** (0 lỗi).
   - `npm test`: **PASS** (2/2 files, 6/6 tests).
   - `npm run build`: **PASS** (52/52 routes, bao gồm `/tan-cut`).
+
+## `[2026-12-24]` — Sửa Tải Ảnh Thư Viện QA & Mở Quyền Bảo Xem Chị Thoa + Chị Tân (`v3.4.1`)
+- **Tải ảnh từ thư viện ([CameraCaptureModal.tsx](file:///d:/tbs_qc/src/components/CameraCaptureModal.tsx), [qc-check/page.tsx](file:///d:/tbs_qc/src/app/(app)/qc-check/page.tsx)):**
+  - Gỡ `capture="environment"` và chuyển sang `<label>` native bọc `<input type="file" accept="image/*" className="sr-only" />` kèm reset `e.target.value = ""` để hoạt động ổn định trên cả iOS Safari / Android Chrome / Desktop.
+  - Bổ sung nút **`Chọn ảnh`** trực tiếp ngay bên cạnh **`Chụp ảnh lỗi`** trên `/qc-check` (tự động nén JPEG & đóng dấu watermark, không cần mở camera).
+- **Quyền xem cho Bảo (`CLAIMS_MANAGER`):**
+  - **Chị Thoa (`u-thoa`):** Mở quyền xem, tải phiếu Excel và nhắc nhở trên [qc/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/route.ts), [qc/[id]/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/route.ts), [export/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/export/route.ts), [remind/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/remind/route.ts) và dropdown [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx).
+  - **Chị Tân (`/tan-cut`):** Hiện mục `Cắt liệu (Tân)` trên [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx) và cho phép `CLAIMS_MANAGER` gọi `GET /api/lab?tanOnly=1` (chỉ trả về dữ liệu `TAN_CUT` / `CUT_MATERIAL`, không lộ hàng đợi test LAB).
