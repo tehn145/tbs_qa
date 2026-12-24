@@ -100,7 +100,7 @@ const TEMPLATES: Record<string, TemplateDef> = {
     defectCategoryFilter: ["cat-cut", "cat-print"],
     guideNotes: [
       "Chỉ cần điền 9 cột ngắn gọn — hệ thống tự tính SL Đạt và % RFT.",
-      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn C01–C20 / I01–I21.",
+      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn C01–C20 / I01–I21, hoặc chọn/tự gõ KHÁC (lỗi khác).",
       "Đạt (SL Lỗi = 0) không cần chụp ảnh · Chỉ phiếu có lỗi mới vào web bổ sung ảnh sau.",
     ],
   },
@@ -116,7 +116,7 @@ const TEMPLATES: Record<string, TemplateDef> = {
     defectCategoryFilter: ["cat-cfm"],
     guideNotes: [
       "Chỉ cần điền 8 cột ngắn gọn — hệ thống tự tính SL Đạt và % RFT.",
-      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn E01–E09 (E07: Khác màu · E09: Khác màu đế).",
+      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn E01–E09 (E07: Khác màu · E09: Khác màu đế), hoặc chọn/tự gõ KHÁC (lỗi khác).",
       "Đạt (SL Lỗi = 0) không cần chụp ảnh · Chỉ phiếu có lỗi mới vào web bổ sung ảnh sau.",
     ],
   },
@@ -132,7 +132,7 @@ const TEMPLATES: Record<string, TemplateDef> = {
     defectCategoryFilter: ["cat-input"],
     guideNotes: [
       "Nhập Mã SAP và Tên vật tư (hệ thống tự chuyển IN HOA, tự tính SL Đạt & % RFT).",
-      "ĐVT kiểm da chuẩn là Feet / Tấm. Cột 'Mã lỗi': chọn thả xuống V01–V20.",
+      "ĐVT kiểm da chuẩn là Feet / Tấm. Cột 'Mã lỗi': chọn thả xuống V01–V20, hoặc chọn/tự gõ KHÁC (lỗi khác).",
       "Đạt (SL Lỗi = 0) không cần chụp ảnh · Chỉ phiếu có lỗi mới vào web bổ sung ảnh sau.",
     ],
   },
@@ -148,7 +148,7 @@ const TEMPLATES: Record<string, TemplateDef> = {
     defectCategoryFilter: ["cat-stitch", "cat-sole", "cat-last"],
     guideNotes: [
       "Chỉ cần điền 9 cột ngắn gọn — hệ thống tự tính SL Đạt và % RFT.",
-      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn M01–M29 / D01–D16 / G01–G26.",
+      "Cột 'Mã lỗi': bấm mũi tên thả xuống chọn M01–M29 / D01–D16 / G01–G26, hoặc chọn/tự gõ KHÁC (lỗi khác).",
       "Đạt (SL Lỗi = 0) không cần chụp ảnh · Chỉ phiếu có lỗi mới vào web bổ sung ảnh sau.",
     ],
   },
@@ -662,8 +662,15 @@ export async function GET(req: Request) {
         c.border = THIN_BORDER;
       });
     }
+    // Always append "KHÁC — Lỗi khác (tự ghi)" to ALL QA dropdown templates!
+    const otherRow = wsRef.addRow(["KHÁC — Lỗi khác (tự ghi)", "KHÁC", "Lỗi khác (có thể gõ trực tiếp mô tả vào ô Mã lỗi)", "MAJOR", "Khác"]);
+    otherRow.eachCell((c) => {
+      c.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFC2410C" } };
+      c.border = THIN_BORDER;
+    });
     const listEndRow = wsRef.rowCount;
     // Link Excel Data Validation dropdown directly to Sheet 2 range (zero 255-char limit!)
+    // showErrorMessage: false allows typing custom defect text straight into the cell.
     if (mode === "template" && def.defectCol && listEndRow >= listStartRow) {
       const rangeFormula = `'Hướng dẫn & Mã lỗi'!$A$${listStartRow}:$A$${listEndRow}`;
       const firstDataRow = 5 + def.sampleRows.length;
@@ -672,9 +679,8 @@ export async function GET(req: Request) {
         ws.getRow(r).getCell(def.defectCol).dataValidation = {
           type: "list",
           allowBlank: true,
+          showErrorMessage: false,
           formulae: [rangeFormula],
-          errorTitle: "Mã lỗi không hợp lệ",
-          error: "Vui lòng chọn mã lỗi từ danh sách thả xuống (hoặc nhập ghi chú ở cột Ghi chú).",
         };
       }
     }

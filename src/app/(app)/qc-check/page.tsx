@@ -91,7 +91,7 @@ const VIEW_META: Record<
     allowedCategories: ["cat-input"],
     allowedWorkshops: ["ws-input"],
     defaultWorkshop: "ws-input",
-    defaultUnit: "TAM",
+    defaultUnit: "MET",
     defaultType: "INPUT_AUDIT",
     styleLabel: "Mã SAP",
     stylePlaceholder: "VD: 10045821 / SUEDE-01",
