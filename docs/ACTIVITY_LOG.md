@@ -440,3 +440,14 @@
 - **Quản trị tài khoản Admin ([admin/page.tsx](file:///d:/tbs_qc/src/app/(app)/admin/page.tsx), [api/admin/users/route.ts](file:///d:/tbs_qc/src/app/api/admin/users/route.ts)):**
   - Thêm nút **`Đổi MK`** trực tiếp cho từng user (`PATCH action: "SET_PASSWORD"`, ghi Audit Log & đồng bộ Cloud) bên cạnh **`Xem`** & **`Reset`**.
   - Form **Thêm nhân sự** bổ sung chọn **`taskScope` (vị trí/phạm vi quyền)**, **`Chức danh`**, **`Quyền CFA (AQL)`**, và **`Truy cập LAB`**.
+
+## `[2026-12-24]` — Retest Xem Full/Sửa, Default CFM Chị Hiền & Tài Khoản Sourcing (`v3.6.1`)
+- **LAB Retest ([lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx)):**
+  - Thêm nút **`Xem tất cả X báo cáo (+Y) / Thu gọn`** để xem hết toàn bộ phiếu chờ Retest (không bị cắt ở 6 phiếu).
+  - Bổ sung nút **`Sửa / Lùi bước` (`Pencil`)** và **`Xóa` (`Trash2`)** ngay trên từng thẻ Retest cho **Vũ (`LAB_MANAGER`) & Admin**.
+- **Chị Hiền (`u-hien`):**
+  - Tự động gán mặc định **`Kiểm giày CFM (Conform)`** khi upload tracking thiếu cột khu vực/tổ ([import/tracking/route.ts](file:///d:/tbs_qc/src/app/api/import/tracking/route.ts)), tự backfill các phiếu cũ ([store.ts](file:///d:/tbs_qc/src/lib/server/store.ts)) và chuẩn hóa hiển thị trên [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx) (không cần sửa file Excel tracking).
+- **Tài khoản khách Đội Sourcing (`SOURCING_VIEWER`):**
+  - Cấp sẵn tài khoản `sourcing@tbsgroup.vn` / mật khẩu gốc `Tbs@2026` (`u-sourcing`, tự đồng bộ qua migration trong `store.ts`).
+  - **Chỉ xem (Read-only)** duy nhất phiếu vật tư của **Anh Oai (`u-oai`)**, chặn toàn bộ thao tác sửa/xóa/tạo mới và các module khác.
+  - Trên [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx) thêm 3 tab tách biệt: **`Tất cả phiếu`** · **`Phiếu OK — 0 lỗi`** · **`Phiếu Lỗi — Cần xử lý NCC`** (tự mở mặc định tab **Phiếu Lỗi** khi Sourcing đăng nhập).

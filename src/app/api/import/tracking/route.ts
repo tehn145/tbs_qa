@@ -411,7 +411,8 @@ export async function POST(req: Request) {
         const effectiveChecked = Math.max(checkedRaw, effectivePassed + effectiveFailed);
         const inspDate = parseYmd(getCell(row, cDate));
         const shift = mapShift(getCell(row, cShift));
-        const zoneName = getCell(row, cZone) || (session.taskScope === "QA_HIEN_CFM" ? "Giày CFM (Conform)" : "Đầu vào");
+        const isHien = session.taskScope === "QA_HIEN_CFM" || actor.id === "u-hien";
+        const zoneName = isHien ? (getCell(row, cZone) || "Kiểm giày CFM (Conform)") : (getCell(row, cZone) || "Đầu vào");
         const patternVal = (getCell(row, cPattern) || stockRaw).toUpperCase();
         const defText = getCell(row, cDefCode);
 
@@ -467,7 +468,7 @@ export async function POST(req: Request) {
           styleCode: stockRaw,
           patternName: patternVal,
           zoneName,
-          processStageText: getCell(row, cStage) || zoneName,
+          processStageText: getCell(row, cStage) || (session.taskScope === "QA_HIEN_CFM" || actor.id === "u-hien" ? "Kiểm giày CFM (Conform)" : zoneName),
           sampleRound: "CONFIRM",
           workHourSlot: shift,
           unit: mapUnit(getCell(row, cUnit)),

@@ -1,10 +1,11 @@
-export type UserRole = "ADMIN" | "DIRECTOR" | "LAB_MANAGER" | "CLAIMS_MANAGER" | "QA" | "QA_LAB";
+export type UserRole = "ADMIN" | "DIRECTOR" | "LAB_MANAGER" | "CLAIMS_MANAGER" | "QA" | "QA_LAB" | "SOURCING_VIEWER";
 
 export type TaskScope =
   | "ADMIN_ALL"
   | "DIRECTOR_VIEW"
   | "LAB_MANAGER"
   | "CLAIMS_AND_INPUT_REVIEW"
+  | "SOURCING_OAI_VIEWER"
   | "QA_DIEP_STOCK"
   | "QA_HIEN_CFM"
   | "QA_OAI_MATERIAL"
@@ -622,6 +623,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   CLAIMS_MANAGER: "Claims & Kiểm soát Đầu vào",
   QA: "Nhân viên QA",
   QA_LAB: "Nhân viên LAB Test",
+  SOURCING_VIEWER: "Đội Sourcing (Chỉ xem Anh Oai)",
 };
 
 export const UNIT_LABELS: Record<InspectionUnit, string> = {
@@ -637,6 +639,7 @@ export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
   DIRECTOR_VIEW: "Toàn quyền xem điều hành (Read-only)",
   LAB_MANAGER: "Quản lý & xem toàn bộ Phòng LAB (3.1 & 3.2)",
   CLAIMS_AND_INPUT_REVIEW: "Claims khách hàng & Quản lý/Nhắc nhở QA (Oai · Điệp · Hiền)",
+  SOURCING_OAI_VIEWER: "Khách chỉ xem phiếu kiểm vật tư (Anh Oai): tách Phiếu OK & Phiếu lỗi",
   QA_DIEP_STOCK: "QA Chi tiết (Điệp): Chặt · In · Ép · Thêu theo mã giày",
   QA_HIEN_CFM: "QA Giày CFM — Conform (Hiền): Mã lỗi E01–E09",
   QA_OAI_MATERIAL: "QA Vật tư đầu vào (Oai): Da / PU / Mesh (So màu · Cấp độ · % xài được)",

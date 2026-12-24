@@ -29,6 +29,9 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   if (session.role === "QA" && rec.createdBy !== session.userId) {
     return NextResponse.json({ error: "Bạn chỉ được tải phiếu do chính mình lập." }, { status: 403 });
   }
+  if (session.role === "SOURCING_VIEWER" && rec.createdBy !== "u-oai") {
+    return NextResponse.json({ error: "Tài khoản Sourcing chỉ được tải phiếu vật tư của anh Oai." }, { status: 403 });
+  }
   if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(rec.createdBy)) {
     return NextResponse.json({ error: "Chỉ được tải phiếu của Oai, Điệp, Hiền và Thoa." }, { status: 403 });
   }

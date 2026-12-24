@@ -17,6 +17,7 @@ export default function RecordsPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [resultFilter, setResultFilter] = useState("");
+  const [qualityTab, setQualityTab] = useState<"ALL" | "OK" | "NG">("ALL");
 
   const [selectedQc, setSelectedQc] = useState<QcInspection | null>(null);
   const [selectedCfa, setSelectedCfa] = useState<CfaInspection | null>(null);
@@ -52,7 +53,15 @@ export default function RecordsPage() {
   };
 
   useEffect(() => {
-    fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user)).catch(() => {});
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        setUser(d.user);
+        if (d.user?.role === "SOURCING_VIEWER") {
+          setQualityTab("NG");
+        }
+      })
+      .catch(() => {});
     fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
   }, []);
 
@@ -219,12 +228,32 @@ export default function RecordsPage() {
     { id: "u-thoa", label: "Chị Thoa (Mũ/Đế/Gò/TP)" },
   ];
 
-  const visibleQcList = qcList.filter((r) => {
+  const baseQcList = qcList.filter((r) => {
     if (personFilter && r.createdBy !== personFilter) return false;
     if (fromDate && r.inspectionDate < fromDate) return false;
     if (toDate && r.inspectionDate > toDate) return false;
     return true;
   });
+
+  const okCount = baseQcList.filter((r) => (r.defectiveQty || 0) === 0 && (r.totalDefects || 0) === 0).length;
+  const ngCount = baseQcList.length - okCount;
+
+  const visibleQcList = baseQcList.filter((r) => {
+    const isNg = (r.defectiveQty || 0) > 0 || (r.totalDefects || 0) > 0;
+    if (qualityTab === "OK" && isNg) return false;
+    if (qualityTab === "NG" && !isNg) return false;
+    return true;
+  });
+
+  const displayZone = (r: QcInspection) =>
+    r.createdBy === "u-hien" && (!r.zoneName || r.zoneName === "Đầu vào")
+      ? "Kiểm giày CFM (Conform)"
+      : r.zoneName || master?.workshops.find((w) => w.id === r.workshopId)?.name;
+
+  const displayStage = (r: QcInspection) =>
+    r.createdBy === "u-hien" && (!r.processStageText || r.processStageText === "Đầu vào")
+      ? "Kiểm giày CFM (Conform)"
+      : r.processStageText || master?.lines.find((l) => l.id === r.lineId)?.name;
 
   const visibleCfaList = cfaList.filter((r) => {
     if (fromDate && r.inspectionDate < fromDate) return false;
@@ -243,17 +272,22 @@ export default function RecordsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-            <FolderKanban className="h-6 w-6 text-blue-600" /> Kho Phiếu kiểm lỗi &amp; Phiếu kiểm hàng
+            <FolderKanban className="h-6 w-6 text-blue-600" />
+            {user?.role === "SOURCING_VIEWER"
+              ? "Phiếu kiểm vật tư (Anh Oai) — Sourcing"
+              : "Kho Phiếu kiểm lỗi & Phiếu kiểm hàng"}
           </h1>
             <p className="text-sm text-slate-500">
-              {user?.role === "CLAIMS_MANAGER"
+              {user?.role === "SOURCING_VIEWER"
+                ? "Chế độ khách chỉ xem (Read-only) — Tách riêng Phiếu OK và Phiếu lỗi để liên hệ nhà cung cấp"
+                : user?.role === "CLAIMS_MANAGER"
                 ? "Chế độ giám sát & nhắc nhở QA (anh Oai · chị Điệp · chị Hiền · chị Thoa) — Tải từng phiếu & theo dõi KPI"
                 : "Phiếu kiểm chỉ được chỉnh sửa trong vòng 1 ngày (24h) · Hỗ trợ tải xuống từng phiếu (.xlsx)"}
             </p>
         </div>
 
         <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
-          {(user?.role === "CLAIMS_MANAGER" ? (["QC"] as const) : (["QC", "CFA"] as const)).map((t) => (
+          {(user?.role === "CLAIMS_MANAGER" || user?.role === "SOURCING_VIEWER" ? (["QC"] as const) : (["QC", "CFA"] as const)).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -287,6 +321,45 @@ export default function RecordsPage() {
         </div>
       )}
 
+      {/* OK / NG Split Tabs (especially useful for Sourcing reviewing Anh Oai's material defects) */}
+      {tab === "QC" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQualityTab("ALL")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              qualityTab === "ALL"
+                ? "bg-[#0f172a] text-white shadow-xs"
+                : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            Tất cả phiếu ({baseQcList.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setQualityTab("OK")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              qualityTab === "OK"
+                ? "bg-[#008744] text-white shadow-xs"
+                : "bg-emerald-50 text-[#065f46] ring-1 ring-emerald-200 hover:bg-emerald-100"
+            }`}
+          >
+            Phiếu OK — 0 lỗi ({okCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setQualityTab("NG")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              qualityTab === "NG"
+                ? "bg-rose-600 text-white shadow-xs"
+                : "bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+            }`}
+          >
+            Phiếu Lỗi — Cần xử lý NCC ({ngCount})
+          </button>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="relative flex-1 min-w-[220px]">
@@ -308,10 +381,12 @@ export default function RecordsPage() {
                 ))}
               </select>
             )}
-            <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
-              <option value="">Tất cả phân xưởng</option>
-              {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            {user?.role !== "SOURCING_VIEWER" && (
+              <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+                <option value="">Tất cả phân xưởng</option>
+                {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+            )}
           </>
         ) : (
           <select value={resultFilter} onChange={(e) => setResultFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
@@ -373,8 +448,8 @@ export default function RecordsPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{formatDateVi(r.inspectionDate)} · {r.workHourSlot}</td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold">{r.zoneName || master?.workshops.find((w) => w.id === r.workshopId)?.name}</div>
-                      <div className="text-[11px] text-slate-500">{r.processStageText || master?.lines.find((l) => l.id === r.lineId)?.name}</div>
+                      <div className="font-semibold">{displayZone(r)}</div>
+                      <div className="text-[11px] text-slate-500">{displayStage(r)}</div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-bold text-blue-700">{r.styleCode}</div>

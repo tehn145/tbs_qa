@@ -74,7 +74,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || (u.role === "QA_LAB" && u.taskScope !== "LAB_TAN_CUT") },
   { href: "/prop65-rsl", label: "Prop 65 · RSL · Cắt liệu", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "CLAIMS_MANAGER" || u.taskScope === "LAB_LONG_PROP65" || u.taskScope === "LAB_TAN_CUT" },
   { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
-  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" },
+  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" || u.role === "SOURCING_VIEWER" },
   { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
   { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
   { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
@@ -122,7 +122,9 @@ export function AppShell({
   // Strict per-person route guard: everyone can ONLY access their own assigned workspace (+ /overview & /profile)
   useEffect(() => {
     if (pathname === "/overview" || pathname === "/profile") return;
-    if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records", "/prop65-rsl", "/tan-cut"].some((p) => pathname.startsWith(p))) {
+    if (user.role === "SOURCING_VIEWER") {
+      if (!pathname.startsWith("/records")) router.replace("/records");
+    } else if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records", "/prop65-rsl", "/tan-cut"].some((p) => pathname.startsWith(p))) {
       router.replace("/claims");
     } else if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") {
       if (user.taskScope === "LAB_TAN_CUT") {
@@ -288,8 +290,10 @@ export function AppShell({
                     displayLabel = QA_NAV_LABELS[user.taskScope];
                   } else if (item.href === "/records" && user.role === "QA") {
                     displayLabel = "Phiếu của tôi";
+                  } else if (item.href === "/records" && user.role === "SOURCING_VIEWER") {
+                    displayLabel = "Phiếu vật tư (Anh Oai)";
                   } else if (item.href === "/records" && user.role === "CLAIMS_MANAGER") {
-                    displayLabel = "Kiểm soát Đầu vào (Oai/Điệp/Hiền)";
+                    displayLabel = "Kiểm soát QA (Oai/Điệp/Hiền/Thoa)";
                   }
                   return (
                     <Link

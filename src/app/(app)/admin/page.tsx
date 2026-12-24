@@ -297,6 +297,7 @@ export default function AdminPage() {
                   <option value="QA_LAB">Nhân viên LAB</option>
                   <option value="LAB_MANAGER">Trưởng phòng LAB</option>
                   <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                  <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
                   <option value="DIRECTOR">PGĐ QLCL</option>
                   <option value="ADMIN">Admin</option>
                 </select>
@@ -313,6 +314,7 @@ export default function AdminPage() {
                     <option value="QA_HIEN_CFM">QA Giày CFM (Conform)</option>
                     <option value="QA_THOA_SAMPLE">QA Mẫu / Mũ / Đế / Gò / TP</option>
                     <option value="CLAIMS_AND_INPUT_REVIEW">Claims &amp; Giám sát QA</option>
+                    <option value="SOURCING_OAI_VIEWER">Khách Sourcing (Chỉ xem Anh Oai)</option>
                   </optgroup>
                   <optgroup label="Phòng LAB (3.1 & 3.2)">
                     <option value="LAB_MANAGER">Trưởng phòng LAB (Full sửa/lùi bước)</option>

@@ -161,6 +161,7 @@ export default function LabPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [subTab, setSubTab] = useState<"PRIMARY" | "SECONDARY" | "PRINT">("PRIMARY");
+  const [showAllRetests, setShowAllRetests] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Create modal
@@ -1149,29 +1150,67 @@ export default function LabPage() {
       {/* ==================== QUEUE 4: FAIL WAITING RETEST ==================== */}
       {filteredPendingRetests.length > 0 && (canEnterResult || activeScope === "LAB_MANAGER") && (
         <div className="rounded-2xl border border-rose-300 bg-rose-50/80 p-4">
-          <div className="mb-2 text-xs font-extrabold text-rose-900 uppercase">
-            Cần Retest đến khi Đạt ({filteredPendingRetests.length})
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-extrabold text-rose-900 uppercase">
+              Cần Retest đến khi Đạt ({filteredPendingRetests.length})
+            </div>
+            {filteredPendingRetests.length > 6 && !hasLabFilter && (
+              <button
+                type="button"
+                onClick={() => setShowAllRetests((v) => !v)}
+                className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+              >
+                {showAllRetests
+                  ? "Thu gọn (hiện 6)"
+                  : `Xem tất cả ${filteredPendingRetests.length} báo cáo (+${filteredPendingRetests.length - 6})`}
+              </button>
+            )}
           </div>
           <div className="grid gap-2 md:grid-cols-2">
-            {filteredPendingRetests.slice(0, hasLabFilter ? 20 : 6).map((r) => (
+            {(showAllRetests || hasLabFilter ? filteredPendingRetests : filteredPendingRetests.slice(0, 6)).map((r) => (
               <div
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-xs ring-1 ring-rose-200"
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="font-bold text-slate-900">
                     {r.styleCode} · {r.failureCode || "FAIL"} (Lần {r.retestRound || 1})
                   </div>
                   <div className="text-[11px] text-slate-600">{r.conditionSummary}</div>
+                  <div className="mt-0.5 text-[10px] text-slate-400">
+                    {r.reportNo} · {formatDateVi(r.testDate)}
+                  </div>
                 </div>
-                {canEnterResult && !isReadOnly && (
-                  <button
-                    onClick={() => openResultModal(r, true)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Retest lần {(r.retestRound || 1) + 1}
-                  </button>
-                )}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {canManageLab && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(r)}
+                        title={`Sửa / Lùi bước phiếu ${r.reportNo}`}
+                        className="rounded-lg border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteLab(r.id, r.reportNo)}
+                        title={`Xóa phiếu ${r.reportNo}`}
+                        className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                  {canEnterResult && !isReadOnly && (
+                    <button
+                      onClick={() => openResultModal(r, true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Retest lần {(r.retestRound || 1) + 1}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

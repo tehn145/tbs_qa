@@ -170,6 +170,7 @@ export function canAccessWorkshop(session: SessionPayload, workshopId: string): 
   return false;
 }
 
-export function defaultHomePath(_user: Pick<SessionPayload, "role">): string {
+export function defaultHomePath(user: Pick<SessionPayload, "role">): string {
+  if (user.role === "SOURCING_VIEWER") return "/records";
   return "/overview";
 }

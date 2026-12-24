@@ -85,8 +85,11 @@ export async function GET(req: Request) {
 
   const state = readStore();
   let list = state.qcInspections.filter((r) => !r.isDeleted);
-  if (session.role === "CLAIMS_MANAGER") {
-    // Trần Hoài Bảo can ONLY view tickets from anh Oai, chị Điệp, chị Hiền
+  if (session.role === "SOURCING_VIEWER") {
+    // Sourcing team is strictly read-only viewer for anh Oai's material inspections
+    list = list.filter((r) => r.createdBy === "u-oai");
+  } else if (session.role === "CLAIMS_MANAGER") {
+    // Trần Hoài Bảo can view tickets from anh Oai, chị Điệp, chị Hiền, chị Thoa
     list = list.filter((r) => INPUT_TEAM_IDS.has(r.createdBy));
   } else if (session.role === "QA") {
     // Each QA only sees their OWN tickets (strict personal workspace)
@@ -110,7 +113,7 @@ export async function POST(req: Request) {
   if (session.role === "DIRECTOR") {
     return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ toàn quyền xem (Read-only)." }, { status: 403 });
   }
-  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB" || session.role === "SOURCING_VIEWER") {
     return NextResponse.json({ error: "Tài khoản này không được phép lập phiếu kiểm QA." }, { status: 403 });
   }
 

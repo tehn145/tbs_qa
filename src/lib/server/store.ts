@@ -158,7 +158,9 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
     }
     if (!qc.zoneName) {
       qc.zoneName =
-        qc.workshopId === "ws-cut"
+        qc.createdBy === "u-hien"
+          ? "Kiểm giày CFM (Conform)"
+          : qc.workshopId === "ws-cut"
           ? "Chặt"
           : qc.workshopId === "ws-print"
           ? "In"
@@ -169,6 +171,13 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
           : qc.workshopId === "ws-last"
           ? "Gò"
           : "Đầu vào";
+      dirty = true;
+    } else if (qc.createdBy === "u-hien" && qc.zoneName === "Đầu vào") {
+      qc.zoneName = "Kiểm giày CFM (Conform)";
+      dirty = true;
+    }
+    if (qc.createdBy === "u-hien" && (!qc.processStageText || qc.processStageText === "Đầu vào")) {
+      qc.processStageText = "Kiểm giày CFM (Conform)";
       dirty = true;
     }
   }

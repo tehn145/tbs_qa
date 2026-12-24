@@ -36,6 +36,9 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   if (session.role === "QA" && record.createdBy !== session.userId) {
     return NextResponse.json({ error: "Nhân viên QA chỉ được xem phiếu do chính mình lập." }, { status: 403 });
   }
+  if (session.role === "SOURCING_VIEWER" && record.createdBy !== "u-oai") {
+    return NextResponse.json({ error: "Tài khoản Sourcing chỉ được xem phiếu vật tư của anh Oai." }, { status: 403 });
+  }
   if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(record.createdBy)) {
     return NextResponse.json({ error: "Chỉ được xem các phiếu của anh Oai, chị Điệp, chị Hiền và chị Thoa." }, { status: 403 });
   }
