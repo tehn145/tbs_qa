@@ -35,6 +35,7 @@ const CreateUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   role: z.enum(["ADMIN", "DIRECTOR", "LAB_MANAGER", "CLAIMS_MANAGER", "QA", "QA_LAB"]),
+  taskScope: z.string().optional(),
   workshopIds: z.array(z.string()).default([]),
   canCfa: z.boolean().optional(),
   labAccess: z.boolean().optional(),
@@ -66,9 +67,10 @@ export async function POST(req: Request) {
     passwordEnc: encryptPasswordForAdmin(parsed.data.password),
     passwordChangedAt: null,
     role: parsed.data.role as UserRole,
+    taskScope: (parsed.data.taskScope?.trim() || undefined) as import("@/types/qms").TaskScope | undefined,
     workshopIds: parsed.data.workshopIds,
     canCfa: parsed.data.canCfa ?? parsed.data.role === "ADMIN",
-    labAccess: parsed.data.labAccess ?? parsed.data.role === "QA_LAB",
+    labAccess: parsed.data.labAccess ?? (parsed.data.role === "QA_LAB" || parsed.data.role === "LAB_MANAGER"),
     isActive: true,
     createdAt: new Date().toISOString(),
   };
@@ -97,11 +99,15 @@ export async function PATCH(req: Request) {
 
   const body = (await req.json()) as {
     id: string;
-    action?: "RESET_PASSWORD";
+    action?: "RESET_PASSWORD" | "SET_PASSWORD";
+    newPassword?: string;
     isActive?: boolean;
     role?: UserRole;
+    taskScope?: string;
+    title?: string;
     workshopIds?: string[];
     canCfa?: boolean;
+    labAccess?: boolean;
   };
   const state = readStore();
   const user = state.users.find((u) => u.id === body.id);
@@ -127,11 +133,36 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ user: toSafeUser(user), resetTo: DEFAULT_USER_PASSWORD });
   }
 
-  const before = { isActive: user.isActive, role: user.role, workshopIds: user.workshopIds, canCfa: user.canCfa };
+  if (body.action === "SET_PASSWORD") {
+    const nextPass = (body.newPassword || "").trim();
+    if (nextPass.length < 6) {
+      return NextResponse.json({ error: "Mật khẩu mới phải từ 6 ký tự trở lên." }, { status: 400 });
+    }
+    user.passwordHash = hashPassword(nextPass);
+    user.passwordEnc = encryptPasswordForAdmin(nextPass);
+    user.passwordChangedAt = new Date().toISOString();
+    appendAuditLog(state, {
+      entityType: "USER",
+      entityId: user.id,
+      action: "CHANGE_PASSWORD",
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      reason: `Admin đổi mật khẩu trực tiếp cho tài khoản ${user.email}`,
+    });
+    persistStore(state);
+    await waitForCloudFlush();
+    return NextResponse.json({ user: toSafeUser(user), password: nextPass });
+  }
+
+  const before = { isActive: user.isActive, role: user.role, taskScope: user.taskScope, workshopIds: user.workshopIds, canCfa: user.canCfa, labAccess: user.labAccess };
   if (typeof body.isActive === "boolean") user.isActive = body.isActive;
   if (body.role) user.role = body.role;
+  if (body.taskScope !== undefined) user.taskScope = (body.taskScope.trim() || undefined) as import("@/types/qms").TaskScope | undefined;
+  if (body.title !== undefined) user.title = body.title.trim();
   if (Array.isArray(body.workshopIds)) user.workshopIds = body.workshopIds;
   if (typeof body.canCfa === "boolean") user.canCfa = body.canCfa;
+  if (typeof body.labAccess === "boolean") user.labAccess = body.labAccess;
 
   appendAuditLog(state, {
     entityType: "USER",
@@ -141,7 +172,7 @@ export async function PATCH(req: Request) {
     actorName: actor.fullName,
     actorRole: actor.role,
     beforeData: before,
-    afterData: { isActive: user.isActive, role: user.role, workshopIds: user.workshopIds, canCfa: user.canCfa },
+    afterData: { isActive: user.isActive, role: user.role, taskScope: user.taskScope, workshopIds: user.workshopIds, canCfa: user.canCfa, labAccess: user.labAccess },
     reason: "Admin cập nhật phân quyền / trạng thái tài khoản",
   });
   persistStore(state);

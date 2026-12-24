@@ -16,6 +16,14 @@ const QUALITY_TICKER = [
   "Smart CAPA",
 ];
 
+const TBS_BG_IMAGES = [
+  "/images/tbs-1.jpg",
+  "/images/tbs-2.jpg",
+  "/images/tbs-3.jpg",
+  "/images/tbs-4.jpg",
+  "/images/tbs-5.jpg",
+];
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -23,6 +31,19 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [bgSrc, setBgSrc] = useState(TBS_BG_IMAGES[0]);
+
+  // Rotate TBS background image 1 -> 2 -> 3 -> 4 -> 5 -> 1 on every login visit
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("tbs_login_bg_idx") || "0");
+      const idx = Number.isFinite(saved) && saved >= 0 ? saved % TBS_BG_IMAGES.length : 0;
+      setBgSrc(TBS_BG_IMAGES[idx]);
+      localStorage.setItem("tbs_login_bg_idx", String((idx + 1) % TBS_BG_IMAGES.length));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Enforce mandatory Welcome screen before Login on every fresh session/visit
   useEffect(() => {
@@ -69,9 +90,9 @@ export default function LoginPage() {
     <main className="grid min-h-screen w-full grid-cols-1 bg-[#f8fafc] lg:grid-cols-12">
       <section className="relative flex min-h-[280px] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#008744] via-[#15803d] to-[#ea580c] p-6 sm:p-8 lg:col-span-6 xl:col-span-7 lg:min-h-screen lg:p-10">
         <img
-          src="/images/tbs-company-real.jpg"
+          src={bgSrc}
           alt="Trụ sở chính TBS Group — HEAD OFFICE"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
         />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/85 via-[#0f172a]/40 to-[#0f172a]/20" />
 

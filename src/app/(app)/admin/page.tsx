@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Eye, EyeOff, History, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Download, Eye, EyeOff, History, KeyRound, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
 import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
@@ -91,9 +91,41 @@ export default function AdminPage() {
     }
   };
 
-  const [newUser, setNewUser] = useState({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" as UserRole });
+  const [newUser, setNewUser] = useState({
+    employeeCode: "",
+    fullName: "",
+    title: "",
+    email: "",
+    password: "",
+    role: "QA" as UserRole,
+    taskScope: "QA_OAI_MATERIAL",
+    canCfa: false,
+    labAccess: false,
+  });
   const [feedback, setFeedback] = useState("");
   const [revealedPass, setRevealedPass] = useState<Record<string, string>>({});
+
+  const changeUserPasswordDirect = async (u: UserWithStats) => {
+    const nextPass = window.prompt(`Nhập mật khẩu mới cho ${u.fullName} (tối thiểu 6 ký tự):`, "");
+    if (nextPass === null) return;
+    if (nextPass.trim().length < 6) {
+      setFeedback("Mật khẩu mới phải từ 6 ký tự trở lên.");
+      return;
+    }
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: u.id, action: "SET_PASSWORD", newPassword: nextPass.trim() }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error || "Không thể đổi mật khẩu.");
+      return;
+    }
+    setRevealedPass((prev) => ({ ...prev, [u.id]: json.password || nextPass.trim() }));
+    setFeedback(`Đã đổi mật khẩu trực tiếp cho ${u.fullName}!`);
+    loadAll(me?.role);
+  };
 
   const revealPassword = async (u: UserWithStats) => {
     if (revealedPass[u.id]) {
@@ -175,7 +207,17 @@ export default function AdminPage() {
       setFeedback(json.error || "Không tạo được tài khoản");
       return;
     }
-    setNewUser({ employeeCode: "", fullName: "", title: "", email: "", password: "", role: "QA" });
+    setNewUser({
+      employeeCode: "",
+      fullName: "",
+      title: "",
+      email: "",
+      password: "",
+      role: "QA",
+      taskScope: "QA_OAI_MATERIAL",
+      canCfa: false,
+      labAccess: false,
+    });
     setFeedback("Đã cấp phát tài khoản mới thành công!");
     loadAll(me?.role);
   };
@@ -222,22 +264,97 @@ export default function AdminPage() {
       {tab === "USERS" && (
         <div className="space-y-4">
           {isAdmin && (
-            <form onSubmit={createUser} className="grid gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs sm:grid-cols-6">
-              <input required placeholder="Mã NV (QA-005)" value={newUser.employeeCode} onChange={(e) => setNewUser({ ...newUser, employeeCode: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase" />
-              <input required placeholder="Họ và tên" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-              <input required type="email" placeholder="Email nội bộ" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-              <input required type="password" placeholder="Mật khẩu (≥6)" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-              <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
-                <option value="QA">Nhân viên QA</option>
-                <option value="QA_LAB">Nhân viên LAB</option>
-                <option value="LAB_MANAGER">Trưởng phòng LAB</option>
-                <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                <option value="DIRECTOR">PGĐ QLCL</option>
-                <option value="ADMIN">Admin</option>
-              </select>
-              <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-3 py-2 text-xs font-bold text-white">
-                <Plus className="h-4 w-4" /> Cấp tài khoản
-              </button>
+            <form onSubmit={createUser} className="space-y-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
+              <div className="text-xs font-extrabold text-[#0f172a]">Thêm nhân sự &amp; Cấp quyền theo vị trí</div>
+              <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                <input required placeholder="Mã NV (QA-005)" value={newUser.employeeCode} onChange={(e) => setNewUser({ ...newUser, employeeCode: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase" />
+                <input required placeholder="Họ và tên" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+                <input required type="email" placeholder="Email nội bộ" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+                <input required type="password" placeholder="Mật khẩu (≥6)" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+                <select
+                  value={newUser.role}
+                  onChange={(e) => {
+                    const role = e.target.value as UserRole;
+                    setNewUser({
+                      ...newUser,
+                      role,
+                      labAccess: role === "QA_LAB" || role === "LAB_MANAGER" || role === "ADMIN",
+                      taskScope:
+                        role === "QA"
+                          ? "QA_OAI_MATERIAL"
+                          : role === "QA_LAB"
+                          ? "LAB_UYEN_31_SLIP"
+                          : role === "LAB_MANAGER"
+                          ? "LAB_MANAGER"
+                          : role === "CLAIMS_MANAGER"
+                          ? "CLAIMS_AND_INPUT_REVIEW"
+                          : "",
+                    });
+                  }}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="QA">Nhân viên QA</option>
+                  <option value="QA_LAB">Nhân viên LAB</option>
+                  <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                  <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                  <option value="DIRECTOR">PGĐ QLCL</option>
+                  <option value="ADMIN">Admin</option>
+                </select>
+                <select
+                  value={newUser.taskScope}
+                  onChange={(e) => setNewUser({ ...newUser, taskScope: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                  title="Vị trí / Phạm vi công việc"
+                >
+                  <option value="">-- Mặc định theo vai trò --</option>
+                  <optgroup label="Bộ phận QA">
+                    <option value="QA_OAI_MATERIAL">QA Vật tư (Da/PU/Mesh)</option>
+                    <option value="QA_DIEP_DETAIL">QA Chi tiết (Chặt/In/Ép/Thêu)</option>
+                    <option value="QA_HIEN_CFM">QA Giày CFM (Conform)</option>
+                    <option value="QA_THOA_SAMPLE">QA Mẫu / Mũ / Đế / Gò / TP</option>
+                    <option value="CLAIMS_AND_INPUT_REVIEW">Claims &amp; Giám sát QA</option>
+                  </optgroup>
+                  <optgroup label="Phòng LAB (3.1 & 3.2)">
+                    <option value="LAB_MANAGER">Trưởng phòng LAB (Full sửa/lùi bước)</option>
+                    <option value="LAB_HAI_MERRELL">LAB Bước 1 — Merrell</option>
+                    <option value="LAB_HANG_CAT_SAUCONY">LAB Bước 1 — CAT / Saucony</option>
+                    <option value="LAB_HIEU_SKU">LAB Bước 2 — Tiến hành test</option>
+                    <option value="LAB_UYEN_31_SLIP">LAB Bước 3 — 3.1 &amp; Slip</option>
+                    <option value="LAB_HA_COMPOUND_34">LAB Bước 3 — 3.1/3.4/In Ép</option>
+                    <option value="LAB_LONG_PROP65">LAB Bước 3 — 3.2 &amp; Prop 65/RSL</option>
+                    <option value="LAB_TAN_CUT">Cắt liệu (Tân)</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <input
+                    placeholder="Chức danh hiển thị (tùy chọn)"
+                    value={newUser.title}
+                    onChange={(e) => setNewUser({ ...newUser, title: e.target.value })}
+                    className="w-56 rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                  />
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={newUser.canCfa}
+                      onChange={(e) => setNewUser({ ...newUser, canCfa: e.target.checked })}
+                    />
+                    Quyền CFA (AQL)
+                  </label>
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={newUser.labAccess}
+                      onChange={(e) => setNewUser({ ...newUser, labAccess: e.target.checked })}
+                    />
+                    Truy cập LAB
+                  </label>
+                </div>
+                <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]">
+                  <Plus className="h-4 w-4" /> Cấp tài khoản
+                </button>
+              </div>
             </form>
           )}
 
@@ -319,6 +436,14 @@ export default function AdminPage() {
                               >
                                 {revealedPass[u.id] ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                                 {revealedPass[u.id] ? "Ẩn" : "Xem"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => changeUserPasswordDirect(u)}
+                                title="Đổi mật khẩu trực tiếp cho tài khoản này"
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
+                              >
+                                <KeyRound className="h-3 w-3" /> Đổi MK
                               </button>
                               <button
                                 type="button"

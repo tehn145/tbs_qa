@@ -431,3 +431,12 @@
 - **Giao diện [lab/page.tsx](file:///d:/tbs_qc/src/app/(app)/lab/page.tsx):**
   - Bỏ chế độ `isReadOnly` cho `LAB_MANAGER` (chỉ còn `DIRECTOR` chỉ xem).
   - Thêm icon **Bút chì (`Pencil`)** cạnh icon **Thùng rác (`Trash2`)** ở bảng chính cho **Vũ & Admin** → mở modal **`Chỉnh sửa / Lùi bước phiếu LAB`** có 4 nút chuyển nhanh 1 chạm: `← Lùi về Chờ Hiệu test`, `← Lùi về Chờ nhập KQ`, `Cần Retest (FAIL)`, `Hoàn thành (PASS)`.
+
+## `[2026-12-24]` — Xoay Vòng 5 Ảnh TBS Login, Gộp Tab Prop65/RSL/Cắt Liệu & Nâng Cấp Admin (`v3.6.0`)
+- **Login ([login/page.tsx](file:///d:/tbs_qc/src/app/login/page.tsx)):** Sao chép `hình tbs 1..5.jpg` vào `public/images/tbs-1.jpg` … `tbs-5.jpg`; mỗi lần mở trang đăng nhập tự động xoay vòng `1 → 2 → 3 → 4 → 5 → 1` qua `localStorage`.
+- **Gộp 1 tab `Prop 65 · RSL · Cắt liệu (Tân)` ([prop65-rsl/page.tsx](file:///d:/tbs_qc/src/app/(app)/prop65-rsl/page.tsx), [AppShell.tsx](file:///d:/tbs_qc/src/components/AppShell.tsx)):**
+  - Biểu đồ cột chồng theo ngày gom cả `Prop 65`, `RSL`, `Cắt liệu (Tân)` kèm 4 sub-tab lọc nhanh; `/tan-cut` tự redirect sang `/prop65-rsl?tab=TAN_CUT`.
+  - Vẫn giữ tách biệt hoàn toàn khỏi luồng test 3 bước `/lab`.
+- **Quản trị tài khoản Admin ([admin/page.tsx](file:///d:/tbs_qc/src/app/(app)/admin/page.tsx), [api/admin/users/route.ts](file:///d:/tbs_qc/src/app/api/admin/users/route.ts)):**
+  - Thêm nút **`Đổi MK`** trực tiếp cho từng user (`PATCH action: "SET_PASSWORD"`, ghi Audit Log & đồng bộ Cloud) bên cạnh **`Xem`** & **`Reset`**.
+  - Form **Thêm nhân sự** bổ sung chọn **`taskScope` (vị trí/phạm vi quyền)**, **`Chức danh`**, **`Quyền CFA (AQL)`**, và **`Truy cập LAB`**.

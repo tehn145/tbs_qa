@@ -21,7 +21,7 @@ export default function Prop65RslPage() {
   const [me, setMe] = useState<SafeUser | null>(null);
   const [items, setItems] = useState<LabTestRecord[]>([]);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"ALL" | "PROP65" | "RSL">("ALL");
+  const [tab, setTab] = useState<"ALL" | "PROP65" | "RSL" | "TAN_CUT">("ALL");
   const [q, setQ] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -39,12 +39,16 @@ export default function Prop65RslPage() {
     note: "",
   });
 
-  const canWrite = me?.role === "ADMIN" || me?.taskScope === "LAB_LONG_PROP65";
+  const isTanOnlyUser = me?.taskScope === "LAB_TAN_CUT" || me?.role === "CLAIMS_MANAGER";
+  const canWriteProp65 = me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_LONG_PROP65";
+  const canWriteTan = me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_TAN_CUT";
+  const canWrite = tab === "TAN_CUT" ? canWriteTan : canWriteProp65;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (roleOverride?: string) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/lab");
+      const useTanOnly = (roleOverride || me?.role) === "CLAIMS_MANAGER";
+      const res = await fetch(useTanOnly ? "/api/lab?tanOnly=1" : "/api/lab");
       if (res.ok) {
         const json = await res.json();
         const all: LabTestRecord[] = json.items || [];
@@ -53,21 +57,32 @@ export default function Prop65RslPage() {
             (t) =>
               t.poNumber === "PROP65" ||
               t.poNumber === "RSL" ||
-              (t.taskCategory === "PROP65_32" && t.poNumber !== "TAN_CUT")
+              t.poNumber === "TAN_CUT" ||
+              t.taskCategory === "CUT_MATERIAL" ||
+              t.taskCategory === "PROP65_32"
           )
         );
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [me?.role]);
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((d) => setMe(d.user || null))
-      .catch(() => {});
-    load();
+      .then((d) => {
+        const u = d.user || null;
+        setMe(u);
+        const params = new URLSearchParams(window.location.search);
+        if (u?.taskScope === "LAB_TAN_CUT" || u?.role === "CLAIMS_MANAGER" || params.get("tab") === "TAN_CUT") {
+          setTab("TAN_CUT");
+        }
+        load(u?.role);
+      })
+      .catch(() => {
+        load();
+      });
   }, [load]);
 
   const showNotice = (ok: boolean, text: string) => {
@@ -89,36 +104,43 @@ export default function Prop65RslPage() {
 
   const today = todayYmd();
 
+  const isTanRow = (t: LabTestRecord) => t.poNumber === "TAN_CUT" || t.taskCategory === "CUT_MATERIAL";
+
   const filtered = useMemo(() => {
     const kw = q.trim().toUpperCase();
     return items.filter((t) => {
       const rsl = t.poNumber === "RSL";
-      if (tab === "PROP65" && rsl) return false;
+      const tan = isTanRow(t);
+      if (tab === "PROP65" && (rsl || tan)) return false;
       if (tab === "RSL" && !rsl) return false;
-      const d = (t.finishedDate || t.testDate).slice(0, 10);
+      if (tab === "TAN_CUT" && !tan) return false;
+      if (isTanOnlyUser && !tan) return false;
+      const d = (t.cutDate || t.finishedDate || t.testDate).slice(0, 10);
       if (fromDate && d < fromDate) return false;
       if (toDate && d > toDate) return false;
       if (kw) {
-        const hay = `${t.reportNo} ${t.styleCode} ${t.collectionName || ""} ${t.materialName || ""} ${t.conditionSummary || ""}`.toUpperCase();
+        const hay = `${t.reportNo} ${t.styleCode} ${t.collectionName || ""} ${t.materialName || ""} ${t.vendor || ""} ${t.colorway || ""} ${t.conditionSummary || ""}`.toUpperCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
     });
-  }, [items, tab, q, fromDate, toDate]);
+  }, [items, tab, q, fromDate, toDate, isTanOnlyUser]);
 
   const stats = useMemo(() => {
-    const p65 = filtered.filter((t) => t.poNumber !== "RSL").length;
+    const p65 = filtered.filter((t) => t.poNumber !== "RSL" && !isTanRow(t)).length;
     const rsl = filtered.filter((t) => t.poNumber === "RSL").length;
+    const tan = filtered.filter((t) => isTanRow(t)).length;
     const pass = filtered.filter((t) => t.result === "PASS").length;
     const fail = filtered.filter((t) => t.result === "FAIL").length;
     const pending = filtered.filter((t) => t.result === "PENDING").length;
-    const todayCount = filtered.filter((t) => (t.finishedDate || t.testDate) === today).length;
+    const todayCount = filtered.filter((t) => (t.cutDate || t.finishedDate || t.testDate) === today).length;
 
-    const dailyMap = new Map<string, { date: string; prop65: number; rsl: number }>();
+    const dailyMap = new Map<string, { date: string; prop65: number; rsl: number; tan: number }>();
     for (const t of filtered) {
-      const d = (t.finishedDate || t.testDate).slice(0, 10);
-      const cur = dailyMap.get(d) || { date: d, prop65: 0, rsl: 0 };
-      if (t.poNumber === "RSL") cur.rsl += 1;
+      const d = (t.cutDate || t.finishedDate || t.testDate).slice(0, 10);
+      const cur = dailyMap.get(d) || { date: d, prop65: 0, rsl: 0, tan: 0 };
+      if (isTanRow(t)) cur.tan += 1;
+      else if (t.poNumber === "RSL") cur.rsl += 1;
       else cur.prop65 += 1;
       dailyMap.set(d, cur);
     }
@@ -126,7 +148,7 @@ export default function Prop65RslPage() {
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-30);
 
-    return { total: filtered.length, p65, rsl, pass, fail, pending, todayCount, daily };
+    return { total: filtered.length, p65, rsl, tan, pass, fail, pending, todayCount, daily };
   }, [filtered, today]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -201,29 +223,39 @@ export default function Prop65RslPage() {
         <div>
           <h1 className="font-display flex items-center gap-2 text-2xl font-bold text-[#0f172a]">
             <ShieldCheck className="h-6 w-6 text-indigo-700" />
-            Báo cáo Prop 65 &amp; RSL
+            Prop 65 · RSL · Cắt liệu (Tân)
           </h1>
           <p className="text-sm text-[#475569]">
-            Phạm Hoàng Phi Long · Quản lý riêng báo cáo Prop 65 (Cd/Pb) &amp; RSL, tự động thống kê số báo cáo theo ngày.
+            Theo dõi số lượng theo ngày cho báo cáo Prop 65, RSL (Long) và Cắt liệu (Tân) — tách riêng khỏi luồng test 3 bước LAB.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a
-            href="/api/export/tracking-template?type=lab-prop65&mode=template"
-            className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-indigo-700" /> Mẫu Prop 65
-          </a>
-          <a
-            href="/api/export/tracking-template?type=lab-rsl&mode=template"
-            className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-800 hover:bg-teal-100"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-teal-700" /> Mẫu RSL
-          </a>
-          {canWrite && (
+          {!isTanOnlyUser && (
             <>
-              <TrackingUploadButton module="PROP65" label="Upload Prop 65" onImported={load} />
-              <TrackingUploadButton module="RSL" label="Upload RSL" onImported={load} />
+              <a
+                href="/api/export/tracking-template?type=lab-prop65&mode=template"
+                className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-indigo-700" /> Mẫu Prop 65
+              </a>
+              <a
+                href="/api/export/tracking-template?type=lab-rsl&mode=template"
+                className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-800 hover:bg-teal-100"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-teal-700" /> Mẫu RSL
+              </a>
+            </>
+          )}
+          <a
+            href="/api/export/tracking-template?type=lab-tan&mode=template"
+            className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-amber-700" /> Mẫu Cắt liệu (Tân)
+          </a>
+          {canWriteProp65 && (
+            <>
+              <TrackingUploadButton module="PROP65" label="Upload Prop 65" onImported={() => load()} />
+              <TrackingUploadButton module="RSL" label="Upload RSL" onImported={() => load()} />
               <button
                 type="button"
                 onClick={() => setModalOpen(true)}
@@ -233,8 +265,11 @@ export default function Prop65RslPage() {
               </button>
             </>
           )}
+          {canWriteTan && (
+            <TrackingUploadButton module="LAB" label="Upload Cắt liệu" onImported={() => load()} />
+          )}
           <a
-            href={`/api/export/tracking-template?type=${tab === "RSL" ? "lab-rsl" : "lab-prop65"}&mode=report`}
+            href={`/api/export/tracking-template?type=${tab === "RSL" ? "lab-rsl" : tab === "TAN_CUT" ? "lab-tan" : "lab-prop65"}&mode=report`}
             className="touch-target inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 text-xs font-bold text-[#c2410c] hover:bg-orange-100"
           >
             <Download className="h-4 w-4 text-[#ea580c]" /> Xuất Excel
@@ -272,15 +307,13 @@ export default function Prop65RslPage() {
           <div className="text-[11px] font-semibold text-teal-700">RSL</div>
           <div className="mt-0.5 text-2xl font-extrabold text-teal-800">{stats.rsl}</div>
         </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 shadow-sm">
+          <div className="text-[11px] font-semibold text-amber-700">Cắt liệu (Tân)</div>
+          <div className="mt-0.5 text-2xl font-extrabold text-amber-800">{stats.tan}</div>
+        </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-emerald-700">PASS / Complete</div>
           <div className="mt-0.5 text-2xl font-extrabold text-[#008744]">{stats.pass}</div>
-        </div>
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold text-rose-700">FAIL / Chờ</div>
-          <div className="mt-0.5 text-2xl font-extrabold text-rose-700">
-            {stats.fail} <span className="text-sm font-bold text-amber-600">/ {stats.pending}</span>
-          </div>
         </div>
       </div>
 
@@ -290,12 +323,12 @@ export default function Prop65RslPage() {
           <div className="flex items-center gap-2">
             <FlaskConical className="h-4 w-4 text-indigo-700" />
             <h2 className="text-sm font-bold text-slate-900">
-              Số lượng báo cáo Prop 65 &amp; RSL theo ngày
+              Số lượng theo ngày — Prop 65 · RSL · Cắt liệu (Tân)
             </h2>
           </div>
           <button
             type="button"
-            onClick={load}
+            onClick={() => load()}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Làm mới
@@ -312,19 +345,20 @@ export default function Prop65RslPage() {
               yAxis: { type: "value", minInterval: 1 },
               series: [
                 { name: "Prop 65", type: "bar", stack: "total", data: stats.daily.map((d) => d.prop65), itemStyle: { color: "#4f46e5" } },
+                { name: "RSL", type: "bar", stack: "total", data: stats.daily.map((d) => d.rsl), itemStyle: { color: "#0d9488" } },
                 {
-                  name: "RSL",
+                  name: "Cắt liệu (Tân)",
                   type: "bar",
                   stack: "total",
-                  data: stats.daily.map((d) => d.rsl),
-                  itemStyle: { color: "#0d9488", borderRadius: [6, 6, 0, 0] },
+                  data: stats.daily.map((d) => d.tan),
+                  itemStyle: { color: "#d97706", borderRadius: [6, 6, 0, 0] },
                   label: {
                     show: true,
                     position: "top",
                     fontSize: 10,
                     formatter: (p: { dataIndex: number }) => {
                       const d = stats.daily[p.dataIndex];
-                      return d ? String(d.prop65 + d.rsl) : "";
+                      return d ? String(d.prop65 + d.rsl + d.tan) : "";
                     },
                   },
                 },
@@ -341,8 +375,11 @@ export default function Prop65RslPage() {
       {/* Tabs + Date Filters + Search + Table */}
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold">
-            {(["ALL", "PROP65", "RSL"] as const).map((t) => (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold">
+            {(isTanOnlyUser
+              ? (["TAN_CUT"] as const)
+              : (["ALL", "PROP65", "RSL", "TAN_CUT"] as const)
+            ).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -351,7 +388,13 @@ export default function Prop65RslPage() {
                   tab === t ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {t === "ALL" ? "Tất cả" : t === "PROP65" ? "Prop 65" : "RSL"}
+                {t === "ALL"
+                  ? "Tất cả"
+                  : t === "PROP65"
+                  ? "Prop 65"
+                  : t === "RSL"
+                  ? "RSL"
+                  : "Cắt liệu (Tân)"}
               </button>
             ))}
           </div>
@@ -408,15 +451,24 @@ export default function Prop65RslPage() {
               ) : (
                 filtered.map((t) => {
                   const rsl = t.poNumber === "RSL";
+                  const tan = isTanRow(t);
                   return (
                     <tr key={t.id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-600">{t.reportNo}</td>
                       <td className="whitespace-nowrap px-3 py-2">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rsl ? "bg-teal-100 text-teal-800" : "bg-indigo-100 text-indigo-800"}`}>
-                          {rsl ? "RSL" : "Prop 65"}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            tan
+                              ? "bg-amber-100 text-amber-800"
+                              : rsl
+                              ? "bg-teal-100 text-teal-800"
+                              : "bg-indigo-100 text-indigo-800"
+                          }`}
+                        >
+                          {tan ? "Cắt liệu" : rsl ? "RSL" : "Prop 65"}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-slate-600">{formatDateVi(t.finishedDate || t.testDate)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-600">{formatDateVi(t.cutDate || t.finishedDate || t.testDate)}</td>
                       <td className="whitespace-nowrap px-3 py-2 font-bold text-slate-900">{t.styleCode}</td>
                       <td className="px-3 py-2 text-slate-700">{t.collectionName || t.materialName || "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-[11px] text-slate-600">
