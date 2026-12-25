@@ -7,13 +7,15 @@ import type { ActorSnapshot, AuditLogEntry, QcInspection, SmartAlert } from "@/t
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "tbs-qms-local-v2.json");
 const CLOUD_STATE_ID = "tbs-qms-v2";
-const CLOUD_TTL_MS = 5_000;
+const CLOUD_TTL_MS = 60_000; // Check tiny updated_at metadata at most once per minute (saves >98% egress!)
 
 declare global {
   // eslint-disable-next-line no-var
   var __tbsQmsMemoryStoreV2: QmsDatabaseState | undefined;
   // eslint-disable-next-line no-var
   var __tbsQmsCloudLoadedAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsCloudUpdatedAt: string | undefined;
   // eslint-disable-next-line no-var
   var __tbsQmsCloudLoadPromise: Promise<void> | undefined;
   // eslint-disable-next-line no-var
@@ -202,9 +204,28 @@ export async function ensureCloudStoreLoaded(force = false): Promise<void> {
 
   const p = (async () => {
     try {
+      // Step 1: When we already have memory state, check ONLY the tiny `updated_at` timestamp (~40 bytes)
+      // instead of re-downloading the entire `state_json` blob (which caused >5.5 GB egress!).
+      if (globalThis.__tbsQmsMemoryStoreV2 && globalThis.__tbsQmsCloudUpdatedAt) {
+        const { data: meta, error: metaErr } = await client
+          .from("qms_app_state")
+          .select("updated_at")
+          .eq("id", CLOUD_STATE_ID)
+          .maybeSingle();
+        if (metaErr) {
+          globalThis.__tbsQmsCloudLoadedAt = Date.now();
+          return;
+        }
+        if (meta && meta.updated_at && meta.updated_at === globalThis.__tbsQmsCloudUpdatedAt) {
+          globalThis.__tbsQmsCloudLoadedAt = Date.now();
+          return;
+        }
+      }
+
+      // Step 2: Fetch full state_json only when cold-starting or updated_at actually changed.
       const { data, error } = await client
         .from("qms_app_state")
-        .select("state_json")
+        .select("state_json, updated_at")
         .eq("id", CLOUD_STATE_ID)
         .maybeSingle();
       if (error) {
@@ -216,6 +237,7 @@ export async function ensureCloudStoreLoaded(force = false): Promise<void> {
         if (parsed && parsed.version === 2 && Array.isArray(parsed.capItems) && Array.isArray(parsed.labTests)) {
           const dirty = applyNonDestructiveMigrations(parsed);
           globalThis.__tbsQmsMemoryStoreV2 = parsed;
+          globalThis.__tbsQmsCloudUpdatedAt = data.updated_at || globalThis.__tbsQmsCloudUpdatedAt;
           globalThis.__tbsQmsCloudLoadedAt = Date.now();
           if (dirty) {
             await flushCloudStore(parsed);
@@ -223,10 +245,12 @@ export async function ensureCloudStoreLoaded(force = false): Promise<void> {
           return;
         }
       }
-      // First run on Supabase: initialize with CLEAN master-only state (0 fake records!)
-      const initial = isSupabaseCloudEnabled() ? createEmptyMasterState() : readStore();
-      globalThis.__tbsQmsMemoryStoreV2 = initial;
-      await flushCloudStore(initial);
+      // SAFETY GUARD: NEVER automatically overwrite Supabase with an empty state!
+      // If the cloud row is missing/corrupt, keep existing in-memory state (or load master-only in RAM only).
+      if (!globalThis.__tbsQmsMemoryStoreV2) {
+        console.error("[QMS STORE] Supabase qms_app_state row missing or invalid — refusing to overwrite cloud with empty state.");
+        globalThis.__tbsQmsMemoryStoreV2 = createEmptyMasterState();
+      }
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
     } catch {
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
@@ -244,16 +268,18 @@ export async function flushCloudStore(state?: QmsDatabaseState): Promise<boolean
   const payload = state || globalThis.__tbsQmsMemoryStoreV2;
   if (!client || !payload) return false;
   try {
+    const nextUpdatedAt = new Date().toISOString();
     const { error } = await client.from("qms_app_state").upsert(
       {
         id: CLOUD_STATE_ID,
         state_json: payload,
-        updated_at: new Date().toISOString(),
+        updated_at: nextUpdatedAt,
       },
       { onConflict: "id" }
     );
     if (!error) {
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
+      globalThis.__tbsQmsCloudUpdatedAt = nextUpdatedAt;
       return true;
     }
     return false;
