@@ -33,6 +33,70 @@ export default function AdminPage() {
   const [master, setMaster] = useState<MasterDataBundle | null>(null);
   const [actorFilter, setActorFilter] = useState("ALL");
 
+  // Admin Backup / Restore / Google Drive 5 TB
+  const [bkBusy, setBkBusy] = useState(false);
+  const [bkMsg, setBkMsg] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+
+  const backupToGDrive = async () => {
+    setBkBusy(true);
+    setBkMsg(null);
+    try {
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "gdrive_backup" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBkMsg({ ok: false, text: json.error || "Chưa thể sao lưu lên Google Drive." });
+        return;
+      }
+      setBkMsg({
+        ok: true,
+        text: `Đã sao lưu lên Google Drive: ${json.fileName} (${json.counts?.qc || 0} QA · ${json.counts?.lab || 0} LAB · ${json.counts?.claims || 0} Claims)`,
+        url: json.url,
+      });
+    } catch {
+      setBkMsg({ ok: false, text: "Lỗi kết nối khi sao lưu lên Google Drive." });
+    } finally {
+      setBkBusy(false);
+    }
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!window.confirm(`Khôi phục toàn bộ hệ thống từ file "${file.name}"? (Dữ liệu hiện tại sẽ được thay thế bằng bản backup này.)`)) {
+      return;
+    }
+    setBkBusy(true);
+    setBkMsg(null);
+    try {
+      const text = await file.text();
+      const backupJson = JSON.parse(text);
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", backupJson }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBkMsg({ ok: false, text: json.error || "Không khôi phục được file backup." });
+        return;
+      }
+      setBkMsg({
+        ok: true,
+        text: `Khôi phục thành công: ${json.counts?.users || 0} tài khoản · ${json.counts?.qc || 0} QA · ${json.counts?.lab || 0} LAB · ${json.counts?.claims || 0} Claims!`,
+      });
+      loadAll(me?.role);
+    } catch {
+      setBkMsg({ ok: false, text: "File JSON không hợp lệ hoặc bị lỗi." });
+    } finally {
+      setBkBusy(false);
+    }
+  };
+
   // Admin Bulk Delete by Module & Date
   const [delTarget, setDelTarget] = useState("LAB_FLOW");
   const [delFrom, setDelFrom] = useState("");
@@ -634,6 +698,66 @@ export default function AdminPage() {
               }`}
             >
               {delMsg.text}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Admin Backup / Restore / Google Drive 5 TB */}
+      {isAdmin && (
+        <div className="rounded-2xl border border-[#008744]/25 bg-emerald-50/40 p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#065f46]">
+                Sao lưu &amp; Khôi phục dữ liệu (Google Drive 5 TB)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Chủ động lưu bản dự phòng JSON về máy hoặc đẩy thẳng lên thư mục Google Drive 5 TB (xem hướng dẫn 3 phút ở <code>docs/GOOGLE_DRIVE_SCRIPT.gs</code>).
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <a
+              href="/api/admin/backup"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5 text-[#008744]" /> Tải Backup JSON về máy
+            </a>
+            <button
+              type="button"
+              disabled={bkBusy}
+              onClick={backupToGDrive}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d] disabled:opacity-50"
+            >
+              {bkBusy ? "Đang xử lý..." : "Sao lưu lên Google Drive ngay"}
+            </button>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100">
+              Khôi phục từ file Backup (.json)
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={bkBusy}
+                onChange={handleRestoreFile}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          {bkMsg && (
+            <div
+              className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                bkMsg.ok
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-100 text-rose-800"
+              }`}
+            >
+              {bkMsg.text}{" "}
+              {bkMsg.url && (
+                <a href={bkMsg.url} target="_blank" rel="noreferrer" className="ml-1 underline">
+                  Mở trên Drive
+                </a>
+              )}
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
+import { uploadPhotoToGDrive } from "@/lib/server/gdrive";
 
 const AddPhotoSchema = z.object({
   id: z.string(),
@@ -104,21 +105,27 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       const nowPhotoIso = new Date().toISOString();
       const wsName = state.workshops.find((w) => w.id === record.workshopId)?.name || record.zoneName || "QA";
       const lnName = state.lines.find((l) => l.id === record.lineId)?.name || "";
-      const incoming = parsed.data.addPhotos!.map((p) => ({
-        id: p.id,
-        defectCodeId: p.defectCodeId,
-        dataUrl: p.dataUrl,
-        watermark: {
-          timestamp: p.capturedAt || nowPhotoIso,
-          styleCode: record.styleCode,
-          refCode: record.docNo,
-          workshopName: wsName,
-          lineName: lnName,
-          qcName: actor.fullName,
-        },
-        sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
-        uploadedAt: p.capturedAt || nowPhotoIso,
-      }));
+      const incoming = await Promise.all(
+        parsed.data.addPhotos!.map(async (p) => {
+          const driveRes = await uploadPhotoToGDrive(`${record.docNo}_${record.styleCode}_${p.id}.jpg`, p.dataUrl);
+          const storedUrl = driveRes.ok && driveRes.imageUrl ? driveRes.imageUrl : p.dataUrl;
+          return {
+            id: p.id,
+            defectCodeId: p.defectCodeId,
+            dataUrl: storedUrl,
+            watermark: {
+              timestamp: p.capturedAt || nowPhotoIso,
+              styleCode: record.styleCode,
+              refCode: record.docNo,
+              workshopName: wsName,
+              lineName: lnName,
+              qcName: actor.fullName,
+            },
+            sizeBytes: Math.round((p.dataUrl.length * 3) / 4),
+            uploadedAt: p.capturedAt || nowPhotoIso,
+          };
+        })
+      );
       record.photos = parsed.data.replacePhotos ? incoming.slice(0, 1) : [...record.photos, ...incoming];
     }
     record.updatedBy = session.userId;

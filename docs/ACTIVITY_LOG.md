@@ -451,3 +451,13 @@
   - Cấp sẵn tài khoản `sourcing@tbsgroup.vn` / mật khẩu gốc `Tbs@2026` (`u-sourcing`, tự đồng bộ qua migration trong `store.ts`).
   - **Chỉ xem (Read-only)** duy nhất phiếu vật tư của **Anh Oai (`u-oai`)**, chặn toàn bộ thao tác sửa/xóa/tạo mới và các module khác.
   - Trên [records/page.tsx](file:///d:/tbs_qc/src/app/(app)/records/page.tsx) thêm 3 tab tách biệt: **`Tất cả phiếu`** · **`Phiếu OK — 0 lỗi`** · **`Phiếu Lỗi — Cần xử lý NCC`** (tự mở mặc định tab **Phiếu Lỗi** khi Sourcing đăng nhập).
+
+## `[2026-12-25]` — Vá Khẩn Cấp Supabase Egress/Overwrite & Tích Hợp Google Drive 5 TB (`v3.7.0`)
+- **Bảo vệ dữ liệu & giảm >98% egress ([store.ts](file:///d:/tbs_qc/src/lib/server/store.ts)):**
+  - Tăng `CLOUD_TTL_MS` từ `5s` → `60s`, chỉ truy vấn `updated_at` (~40 byte) trước khi tải `state_json`.
+  - Gỡ bỏ hoàn toàn việc tự ghi đè `createEmptyMasterState()` lên Supabase khi đọc lỗi / rỗng.
+- **Tích hợp Google Drive 5 TB (Backup / Restore / Ảnh lỗi):**
+  - Script dán sẵn: [GOOGLE_DRIVE_SCRIPT.gs](file:///d:/tbs_qc/docs/GOOGLE_DRIVE_SCRIPT.gs).
+  - Server helper: [gdrive.ts](file:///d:/tbs_qc/src/lib/server/gdrive.ts) & API Admin [backup/route.ts](file:///d:/tbs_qc/src/app/api/admin/backup/route.ts).
+  - Tự động đẩy ảnh minh chứng lỗi sang Google Drive (nếu đã cấu hình `GDRIVE_WEBHOOK_URL` + `GDRIVE_SECRET`) tại [qc/[id]/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/route.ts), giữ fallback base64 nếu chưa cấu hình.
+  - Thêm khung **`Sao lưu & Khôi phục dữ liệu (Google Drive 5 TB)`** trong [admin/page.tsx](file:///d:/tbs_qc/src/app/(app)/admin/page.tsx) với 3 nút: **`Tải Backup JSON về máy`**, **`Sao lưu lên Google Drive ngay`**, **`Khôi phục từ file Backup (.json)`**.
