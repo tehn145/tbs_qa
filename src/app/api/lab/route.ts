@@ -187,7 +187,7 @@ export async function GET(req: Request) {
   let items = allTests;
   if (!canSeeAllLab || mineOnly) {
     items = allTests.filter((t) => {
-      if (t.createdBy === session.userId) return true;
+      if (t.createdBy === session.userId || (!t.createdBy && t.testerName === session.fullName)) return true;
       if (session.taskScope === "LAB_TAN_CUT" && t.cutByName === session.fullName) return true;
       if (session.taskScope === "LAB_HIEU_SKU" && t.testedByName === session.fullName) return true;
       if (RESULT_SCOPES.has(session.taskScope || "") && t.resultByName === session.fullName) return true;
@@ -221,6 +221,7 @@ export async function GET(req: Request) {
     const own = state.labTests.filter(
       (t) =>
         t.createdBy === u.id ||
+        (!t.createdBy && t.testerName === u.fullName) ||
         t.cutByName === u.fullName ||
         t.testedByName === u.fullName ||
         t.resultByName === u.fullName

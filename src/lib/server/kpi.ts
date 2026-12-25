@@ -28,7 +28,7 @@ export function computeUserKpiStats(state: QmsDatabaseState, u: UserRecord): Use
   const remindersSent = state.auditLogs.filter((l) => l.actorId === u.id && l.action === "REMIND").length;
   const auditActions = state.auditLogs.filter((l) => l.actorId === u.id).length;
 
-  const labCreated = state.labTests.filter((l) => l.createdBy === u.id);
+  const labCreated = state.labTests.filter((l) => l.createdBy === u.id || (!l.createdBy && l.testerName === u.fullName));
   const labCut = state.labTests.filter((l) => l.cutByName === u.fullName || (u.taskScope === "LAB_TAN_CUT" && l.createdBy === u.id));
   const labTested = state.labTests.filter((l) => l.testedByName === u.fullName || (u.taskScope === "LAB_HIEU_SKU" && l.createdBy === u.id));
   const labResulted = state.labTests.filter((l) => l.resultByName === u.fullName || (l.createdBy === u.id && l.result !== "PENDING"));

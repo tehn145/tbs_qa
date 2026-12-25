@@ -284,7 +284,7 @@ export async function GET(req: Request) {
         const weekCfa = state.cfaInspections.filter((c) => !c.isDeleted && c.createdBy === u.id && c.inspectionDate >= weekStart).length;
         const weekLab = state.labTests.filter(
           (l) =>
-            (l.createdBy === u.id || l.testedByName === u.fullName || l.resultByName === u.fullName || l.cutByName === u.fullName) &&
+            (l.createdBy === u.id || (!l.createdBy && l.testerName === u.fullName) || l.testedByName === u.fullName || l.resultByName === u.fullName || l.cutByName === u.fullName) &&
             (l.finishedDate || l.testedDate || l.cutDate || l.testDate) >= weekStart
         ).length;
         const weekClaims = state.claims.filter((c) => c.createdBy === u.id && c.createdAt.slice(0, 10) >= weekStart).length;
