@@ -48,7 +48,7 @@ const LAB_NAV_LABELS: Record<string, string> = {
   LAB_MANAGER: "Quản lý Phòng LAB (3.1 & 3.2)",
   LAB_TAN_CUT: "Hỗ trợ cắt liệu (tùy chọn)",
   LAB_HAI_MERRELL: "Spec Merrell (Color/Complete)",
-  LAB_HANG_CAT_SAUCONY: "Spec CAT & Saucony",
+  LAB_HANG_CAT_SAUCONY: "Spec CAT & Merrell",
   LAB_LONG_PROP65: "KQ 3.2 & Prop 65 (Cd/Pb)",
   LAB_UYEN_31_SLIP: "KQ 3.1 & Slip Test",
   LAB_HIEU_SKU: "Tiến hành Test (Chưa KQ)",

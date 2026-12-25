@@ -662,13 +662,13 @@ export async function POST(req: Request) {
           });
           continue;
         }
-        if (session.taskScope === "LAB_HANG_CAT_SAUCONY" && brand !== "CAT" && brand !== "SAUCONY") {
+        if (session.taskScope === "LAB_HANG_CAT_SAUCONY" && !["CAT", "MERRELL", "SAUCONY"].includes(brand)) {
           skippedCount++;
           pushPreview({
             rowNo: r,
             sheet: ws.name,
             status: "SKIP",
-            reason: `Hãng ${brand} ≠ CAT/Saucony (tài khoản Hằng chỉ phụ trách CAT/Saucony — đổi sang chị Hải để upload Merrell)`,
+            reason: `Hãng ${brand} ≠ CAT/Merrell/Saucony`,
             cells: { brand, stock: styleVal, material: mat || styleVal, color: colorVal, result: "—", comment: summaryVal.slice(0, 90) },
           });
           continue;

@@ -312,8 +312,8 @@ export async function POST(req: Request) {
   if (session.taskScope === "LAB_HAI_MERRELL" && d.brand !== "MERRELL") {
     return NextResponse.json({ error: "Chị Hải chỉ phụ trách Spec hãng Merrell." }, { status: 403 });
   }
-  if (session.taskScope === "LAB_HANG_CAT_SAUCONY" && d.brand !== "CAT" && d.brand !== "SAUCONY") {
-    return NextResponse.json({ error: "Chị Hằng chỉ phụ trách Spec hãng CAT và Saucony." }, { status: 403 });
+  if (session.taskScope === "LAB_HANG_CAT_SAUCONY" && !["CAT", "MERRELL", "SAUCONY"].includes(d.brand)) {
+    return NextResponse.json({ error: "Chị Hằng chỉ phụ trách Spec hãng CAT, Merrell và Saucony." }, { status: 403 });
   }
 
   const state = readStore();

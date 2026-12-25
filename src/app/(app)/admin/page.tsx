@@ -415,7 +415,7 @@ export default function AdminPage() {
                   <optgroup label="Phòng LAB (3.1 & 3.2)">
                     <option value="LAB_MANAGER">Trưởng phòng LAB (Full sửa/lùi bước)</option>
                     <option value="LAB_HAI_MERRELL">LAB Bước 1 — Merrell</option>
-                    <option value="LAB_HANG_CAT_SAUCONY">LAB Bước 1 — CAT / Saucony</option>
+                    <option value="LAB_HANG_CAT_SAUCONY">LAB Bước 1 — CAT / Merrell</option>
                     <option value="LAB_HIEU_SKU">LAB Bước 2 — Tiến hành test</option>
                     <option value="LAB_UYEN_31_SLIP">LAB Bước 3 — 3.1 &amp; Slip</option>
                     <option value="LAB_HA_COMPOUND_34">LAB Bước 3 — 3.1/3.4/In Ép</option>

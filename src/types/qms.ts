@@ -646,7 +646,7 @@ export const TASK_SCOPE_LABELS: Record<TaskScope, string> = {
   QA_THOA_SAMPLE: "QA Mẫu (Thoa): Mũ / May / Đế / Gò / Thành phẩm + CFA AQL & Tái chế",
   LAB_TAN_CUT: "Hỗ trợ cắt liệu LAB (tùy chọn, ngoài luồng 3 bước)",
   LAB_HAI_MERRELL: "LAB Spec Merrell: Test Color / Complete → Chuyển thẳng Hiệu test",
-  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Saucony: Test Color / Complete → Chuyển thẳng Hiệu test",
+  LAB_HANG_CAT_SAUCONY: "LAB Spec CAT & Merrell: Test Color / Complete → Chuyển thẳng Hiệu test",
   LAB_LONG_PROP65: "LAB Nhập kết quả 3.2 & Prop 65 (Cd / Pb · Retest)",
   LAB_UYEN_31_SLIP: "LAB Nhập kết quả 3.1 & Slip Test (Retest)",
   LAB_HIEU_SKU: "LAB Thực hiện Test (Nhận từ Hải/Hằng → Chờ nhập KQ)",

@@ -461,7 +461,7 @@ export function createSeedState(): QmsDatabaseState {
       id: "u-hang",
       employeeCode: "111505114",
       fullName: "Lê Thị Thúy Hằng",
-      title: "LAB Test — Spec CAT & Saucony (Test Color / Test Complete / Dùng lại)",
+      title: "LAB Test — Spec CAT & Merrell (Test Color / Test Complete / Dùng lại)",
       email: "hang.ltt@tbsgroup.vn",
       passwordHash: demoPassHash,
       role: "QA_LAB",

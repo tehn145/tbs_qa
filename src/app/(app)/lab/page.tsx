@@ -105,11 +105,11 @@ const SCOPE_META: Record<
     ctaLabel: "Nhập yêu cầu test Merrell",
   },
   LAB_HANG_CAT_SAUCONY: {
-    title: "Spec Kinh doanh — CAT & Saucony",
-    subtitle: "Lê Thị Thúy Hằng · Nhập liệu Test Color / Test Complete → chuyển thẳng sang Hiệu test",
+    title: "Spec Kinh doanh — CAT & Merrell",
+    subtitle: "Lê Thị Thúy Hằng · Nhập liệu Test Color / Test Complete (CAT & Merrell) → chuyển thẳng sang Hiệu test",
     templateKey: "lab-unified",
     category: "SPEC_REVIEW",
-    ctaLabel: "Nhập yêu cầu test CAT / Saucony",
+    ctaLabel: "Nhập yêu cầu test CAT / Merrell",
   },
   LAB_LONG_PROP65: {
     title: "Kết quả 3.2 & Báo cáo Prop 65 (Cd / Pb)",
@@ -767,7 +767,7 @@ export default function LabPage() {
                 : key === "LAB_HAI_MERRELL"
                 ? "1. Hải (Merrell)"
                 : key === "LAB_HANG_CAT_SAUCONY"
-                ? "1. Hằng (CAT/Saucony)"
+                ? "1. Hằng (CAT/Merrell)"
                 : key === "LAB_HIEU_SKU"
                 ? "2. Hiệu (Tiến hành test)"
                 : key === "LAB_LONG_PROP65"
