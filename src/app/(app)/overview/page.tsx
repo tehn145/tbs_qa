@@ -14,8 +14,10 @@ import {
   PartyPopper,
   ShieldCheck,
   Sparkles,
+  Star,
   Target,
   TrendingUp,
+  Trophy,
   Users,
   XCircle,
 } from "lucide-react";
@@ -265,6 +267,112 @@ export default function OverviewPage() {
             <div>
               <div className="text-lg font-extrabold text-[#0f172a]">ISO AQL</div>
               <div className="text-[10px] font-medium text-[#64748b]">6 Sigma &amp; CAPA</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* WWW Customer #1 Evaluation & New RSL Standard */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        {/* Left: Customer Evaluation & #1 Pride */}
+        <div className="rounded-3xl bg-gradient-to-br from-[#008744] via-[#f59e0b] to-[#ea580c] p-[1.5px] shadow-sm lg:col-span-6">
+          <div className="flex h-full flex-col justify-between rounded-[22px] bg-gradient-to-br from-[#ecfdf5] via-white to-[#fffbeb] p-6">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] px-3 py-1 text-[11px] font-extrabold text-[#92400e] ring-1 ring-[#f59e0b]/30">
+                  <Trophy className="h-3.5 w-3.5 text-[#d97706]" /> TỰ HÀO SỐ 1 NHỮNG NĂM GẦN ĐÂY
+                </span>
+                <img
+                  src="/images/www-logo.png"
+                  alt="Logo Chuỗi WWW"
+                  className="h-8 w-auto object-contain"
+                />
+              </div>
+
+              <h2 className="font-display mt-3 text-xl font-bold text-[#0f172a]">
+                Đánh giá Khách hàng WWW — Dẫn đầu Chất lượng
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
+                Trung tâm Giày Mẫu TBS Group tự hào duy trì vị thế <strong>số 1 về đánh giá chất lượng &amp; độ tin cậy</strong> từ khách hàng <strong>WWW</strong> (Merrell · CAT · Saucony) trong những năm gần đây — nền tảng vững chắc cho toàn bộ nhà máy chi nhánh.
+              </p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-[#f59e0b]/25 bg-white p-4 shadow-2xs">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-black tracking-tight text-[#008744]">TOP #1</span>
+                </div>
+                <span className="hidden h-9 w-px bg-slate-200 sm:block" aria-hidden="true" />
+                <div>
+                  <div className="flex items-center gap-1">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <Star key={i} className="h-4 w-4 fill-[#f59e0b] text-[#f59e0b]" />
+                    ))}
+                    <span className="ml-1.5 text-base font-extrabold text-[#0f172a] tabular-nums">4.52★+</span>
+                  </div>
+                  <div className="text-[11px] font-medium text-[#64748b]">
+                    Điểm hài lòng khách hàng OV (KPI ≥ 4.5★ · Mục tiêu 2027: ≥ 4.7★)
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded-xl border border-[#008744]/20 bg-white p-2.5">
+                <div className="text-sm font-extrabold text-[#008744]">GREEN</div>
+                <div className="text-[10px] font-medium text-[#64748b]">Audit LAB 3.1 / 3.2</div>
+              </div>
+              <div className="rounded-xl border border-[#008744]/20 bg-white p-2.5">
+                <div className="text-sm font-extrabold text-[#008744]">Hạng A</div>
+                <div className="text-[10px] font-medium text-[#64748b]">Đánh giá DPR</div>
+              </div>
+              <div className="rounded-xl border border-[#ea580c]/20 bg-white p-2.5">
+                <div className="text-sm font-extrabold text-[#ea580c]">3 Hãng</div>
+                <div className="text-[10px] font-medium text-[#64748b]">Merrell · CAT · Saucony</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: New WWW RSL Standard Info */}
+        <div className="flex flex-col justify-between rounded-3xl border border-teal-200/80 bg-gradient-to-br from-teal-50/70 via-white to-indigo-50/50 p-6 shadow-xs lg:col-span-6">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-3 py-1 text-[11px] font-extrabold text-teal-900">
+              <FlaskConical className="h-3.5 w-3.5 text-teal-700" /> CẬP NHẬT WWW RSL MỚI
+            </span>
+            <h2 className="font-display mt-3 text-xl font-bold text-[#0f172a]">
+              Tiêu chuẩn RSL Mới của WWW (Restricted Substances List)
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+              Tuân thủ nghiêm ngặt quy định danh mục hóa chất hạn chế phiên bản mới nhất của chuỗi <strong>WWW</strong> áp dụng đồng bộ cho vật tư đầu vào, mẫu phát triển và đơn hàng xuất khẩu.
+            </p>
+
+            <div className="mt-4 space-y-2.5 text-xs">
+              <div className="flex items-start gap-2.5 rounded-2xl border border-teal-100 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+                <div>
+                  <div className="font-bold text-[#0f172a]">Siết chặt hóa chất hạn chế (PFAS-free / C0 &amp; Prop 65)</div>
+                  <p className="mt-0.5 text-[#475569]">
+                    Kiểm soát chặt <strong>PFAS (ưu tiên C0 Non-Wicking)</strong>, kim loại nặng (<strong>Cd, Pb</strong>), Cr(VI), Formaldehyde, Phthalates và thuốc nhuộm Azo trên da, vải, keo và đế.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-2xl border border-indigo-100 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                <div>
+                  <div className="font-bold text-[#0f172a]">Theo dõi RSL &amp; Prop 65 trực tuyến theo từng mã hàng</div>
+                  <p className="mt-0.5 text-[#475569]">
+                    Cập nhật báo cáo theo <strong>SKU / Stock</strong> &amp; <strong>Collection</strong> tại phân hệ <strong>Prop 65 · RSL</strong> trước khi phê duyệt giày CFM.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-100 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#008744]" />
+                <div>
+                  <div className="font-bold text-[#0f172a]">Cam kết tuân thủ từ Đầu vào vật tư đến Thành phẩm</div>
+                  <p className="mt-0.5 text-[#475569]">
+                    Phối hợp chặt giữa <strong>Nhà cung cấp · Sourcing · QA · Phòng LAB 3.1/3.2</strong> đảm bảo 100% đơn hàng đạt chuẩn an toàn hóa chất quốc tế.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

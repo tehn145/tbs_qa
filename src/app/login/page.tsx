@@ -21,6 +21,9 @@ const TBS_BG_IMAGES = [
   "/images/tbs-2.jpg",
 ];
 
+let lastLoginBgRotateAt = 0;
+let lastLoginBgIdx = 0;
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -28,31 +31,30 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [bgSrc, setBgSrc] = useState(TBS_BG_IMAGES[0]);
+  const [bgIdx, setBgIdx] = useState(0);
+  const bgSrc = TBS_BG_IMAGES[bgIdx];
 
-  // Rotate TBS background image 1 -> 2 -> 3 -> 4 -> 5 -> 1 on every login visit
-  useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem("tbs_login_bg_idx") || "0");
-      const idx = Number.isFinite(saved) && saved >= 0 ? saved % TBS_BG_IMAGES.length : 0;
-      setBgSrc(TBS_BG_IMAGES[idx]);
-      localStorage.setItem("tbs_login_bg_idx", String((idx + 1) % TBS_BG_IMAGES.length));
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  // Enforce mandatory Welcome screen before Login on every fresh session/visit
+  // Enforce mandatory Welcome screen before Login and rotate background once per actual visit
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get("timeout") === "1") {
         setError("Phiên làm việc đã tự động đăng xuất sau 45 phút không có hoạt động.");
         sessionStorage.setItem("tbs_welcome_seen", "1");
+      } else if (sessionStorage.getItem("tbs_welcome_seen") !== "1") {
+        router.replace("/");
         return;
       }
-      if (sessionStorage.getItem("tbs_welcome_seen") !== "1") {
-        router.replace("/");
+
+      if (Date.now() - lastLoginBgRotateAt > 1500) {
+        const saved = Number(localStorage.getItem("tbs_login_bg_idx") || "0");
+        const idx = Number.isFinite(saved) && saved >= 0 ? saved % TBS_BG_IMAGES.length : 0;
+        lastLoginBgRotateAt = Date.now();
+        lastLoginBgIdx = idx;
+        setBgIdx(idx);
+        localStorage.setItem("tbs_login_bg_idx", String((idx + 1) % TBS_BG_IMAGES.length));
+      } else {
+        setBgIdx(lastLoginBgIdx);
       }
     } catch {
       // ignore storage errors
@@ -108,9 +110,39 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <Link href="/" className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-[#0f172a]/50 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-[#0f172a]/75">
-            <ArrowLeft className="h-3.5 w-3.5" /> Welcome
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = (bgIdx + 1) % TBS_BG_IMAGES.length;
+                lastLoginBgIdx = next;
+                lastLoginBgRotateAt = Date.now();
+                setBgIdx(next);
+                try {
+                  localStorage.setItem("tbs_login_bg_idx", String((next + 1) % TBS_BG_IMAGES.length));
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              aria-label={`Đổi hình nền (${bgIdx + 1}/${TBS_BG_IMAGES.length})`}
+              title="Nhấn để chuyển ảnh TBS 1 / 2"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-[#0f172a]/50 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-[#0f172a]/75"
+            >
+              <span className="flex items-center gap-1">
+                {TBS_BG_IMAGES.map((_, i) => (
+                  <span
+                    key={i}
+                    className={`h-1.5 w-1.5 rounded-full transition-colors ${i === bgIdx ? "bg-[#4ade80]" : "bg-white/40"}`}
+                  />
+                ))}
+              </span>
+              <span className="tabular-nums">{bgIdx + 1}/{TBS_BG_IMAGES.length}</span>
+            </button>
+
+            <Link href="/" className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-[#0f172a]/50 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-[#0f172a]/75">
+              <ArrowLeft className="h-3.5 w-3.5" /> Welcome
+            </Link>
+          </div>
         </div>
 
         <div className="relative z-10 mt-10 max-w-xl rounded-2xl border border-white/20 bg-[#0f172a]/60 p-6 text-white shadow-2xl backdrop-blur-md">
