@@ -209,7 +209,7 @@ export default function OverviewPage() {
       <section className="grid gap-5 lg:grid-cols-12">
         <div className="relative overflow-hidden rounded-3xl border border-[#e2e8f0] bg-white shadow-xs lg:col-span-6">
           <img
-            src="/images/tbs-1.jpg"
+            src="/images/tbs-1.jpg?v=20261225"
             alt="Biển hiệu Trụ sở chính TBS Group — HEAD OFFICE"
             className="h-full min-h-[260px] w-full object-cover object-center"
           />

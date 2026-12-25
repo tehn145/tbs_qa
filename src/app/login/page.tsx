@@ -17,8 +17,8 @@ const QUALITY_TICKER = [
 ];
 
 const TBS_BG_IMAGES = [
-  "/images/tbs-1.jpg",
-  "/images/tbs-2.jpg",
+  "/images/tbs-1.jpg?v=20261225",
+  "/images/tbs-2.jpg?v=20261225",
 ];
 
 let lastLoginBgRotateAt = 0;
