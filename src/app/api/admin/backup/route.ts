@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionFromCookies, isAdmin, toActorSnapshot } from "@/lib/auth";
-import { isGDriveConfigured, uploadBackupToGDrive } from "@/lib/server/gdrive";
+import { isGDriveConfigured, uploadBackupToGDrive, uploadPhotoToGDrive } from "@/lib/server/gdrive";
 import { appendAuditLog, ensureCloudStoreLoaded, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import type { QmsDatabaseState } from "@/lib/server/seed-data";
 
@@ -34,8 +34,75 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Chỉ Admin mới có quyền sao lưu / khôi phục dữ liệu." }, { status: 403 });
   }
 
-  const body = (await req.json()) as { action?: "gdrive_backup" | "restore"; backupJson?: unknown };
+  const body = (await req.json()) as { action?: "gdrive_backup" | "restore" | "offload_photos"; backupJson?: unknown };
   const actor = toActorSnapshot(session);
+
+  if (body.action === "offload_photos") {
+    if (!isGDriveConfigured()) {
+      return NextResponse.json(
+        { error: "Chưa cấu hình GDRIVE_WEBHOOK_URL và GDRIVE_SECRET trên Vercel." },
+        { status: 400 }
+      );
+    }
+    await ensureCloudStoreLoaded();
+    const state = readStore();
+    const beforeKB = Math.round(JSON.stringify(state).length / 1024);
+    let moved = 0;
+    let failed = 0;
+
+    for (const qc of state.qcInspections) {
+      if (!Array.isArray(qc.photos)) continue;
+      for (const ph of qc.photos) {
+        if (ph.dataUrl && ph.dataUrl.startsWith("data:image/")) {
+          const up = await uploadPhotoToGDrive(`${qc.docNo}_${qc.styleCode}_${ph.id}.jpg`, ph.dataUrl);
+          if (up.ok && up.imageUrl) {
+            ph.dataUrl = up.imageUrl;
+            moved++;
+          } else {
+            failed++;
+          }
+        }
+      }
+    }
+
+    for (const cfa of state.cfaInspections) {
+      if (!Array.isArray(cfa.photos)) continue;
+      for (const ph of cfa.photos) {
+        if (ph.dataUrl && ph.dataUrl.startsWith("data:image/")) {
+          const up = await uploadPhotoToGDrive(`${cfa.docNo}_${cfa.styleCode}_${ph.id}.jpg`, ph.dataUrl);
+          if (up.ok && up.imageUrl) {
+            ph.dataUrl = up.imageUrl;
+            moved++;
+          } else {
+            failed++;
+          }
+        }
+      }
+    }
+
+    if (moved > 0) {
+      appendAuditLog(state, {
+        entityType: "SETTING",
+        entityId: "gdrive_offload",
+        action: "UPDATE",
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        reason: `Chuyển ${moved} ảnh base64 cũ từ Supabase sang Google Drive (lỗi: ${failed})`,
+      });
+      persistStore(state);
+      await waitForCloudFlush();
+    }
+
+    const afterKB = Math.round(JSON.stringify(state).length / 1024);
+    return NextResponse.json({
+      ok: true,
+      moved,
+      failed,
+      beforeKB,
+      afterKB,
+    });
+  }
 
   if (body.action === "gdrive_backup") {
     await ensureCloudStoreLoaded();

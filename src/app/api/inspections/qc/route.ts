@@ -9,6 +9,7 @@ import {
   readStore,
   waitForCloudFlush,
 } from "@/lib/server/store";
+import { uploadPhotoToGDrive } from "@/lib/server/gdrive";
 import type { QcInspection } from "@/types/qms";
 
 const DefectSchema = z.object({
@@ -141,10 +142,24 @@ export async function POST(req: Request) {
   const rftPct = Number(((d.passedQty / checkedQty) * 100).toFixed(1));
   const actor = toActorSnapshot(session);
   const nowIso = new Date().toISOString();
+  const docNo = nextDocNo("QA", d.inspectionDate, state.qcInspections);
+
+  // Offload new photos straight to Google Drive 5 TB so Supabase only stores tiny URLs
+  const storedPhotos = await Promise.all(
+    d.photos.map(async (p) => {
+      if (p.dataUrl.startsWith("data:image/")) {
+        const up = await uploadPhotoToGDrive(`${docNo}_${d.styleCode.trim().toUpperCase()}_${p.id}.jpg`, p.dataUrl);
+        if (up.ok && up.imageUrl) {
+          return { ...p, dataUrl: up.imageUrl };
+        }
+      }
+      return p;
+    })
+  );
 
   const record: QcInspection = {
     id: `qa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    docNo: nextDocNo("QA", d.inspectionDate, state.qcInspections),
+    docNo,
     clientUuid: d.clientUuid,
     inspectionDate: d.inspectionDate,
     inspectionType: d.inspectionType,
@@ -175,7 +190,7 @@ export async function POST(req: Request) {
     rftPct,
     notes: d.notes,
     defects: d.defects,
-    photos: d.photos,
+    photos: storedPhotos,
     reminders: [],
     createdBy: session.userId,
     createdBySnap: actor,

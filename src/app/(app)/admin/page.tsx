@@ -63,6 +63,38 @@ export default function AdminPage() {
     }
   };
 
+  const offloadPhotosToGDrive = async () => {
+    setBkBusy(true);
+    setBkMsg(null);
+    try {
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "offload_photos" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBkMsg({ ok: false, text: json.error || "Chưa thể chuyển ảnh cũ sang Google Drive." });
+        return;
+      }
+      if (json.moved === 0 && json.failed === 0) {
+        setBkMsg({
+          ok: true,
+          text: `Supabase đã tối ưu rồi (0 ảnh base64 cần chuyển · DB hiện tại: ${json.afterKB} KB).`,
+        });
+      } else {
+        setBkMsg({
+          ok: true,
+          text: `Đã chuyển ${json.moved} ảnh sang Google Drive 5 TB (giảm DB Supabase từ ${json.beforeKB} KB → ${json.afterKB} KB${json.failed ? ` · lỗi ${json.failed} ảnh` : ""})!`,
+        });
+      }
+    } catch {
+      setBkMsg({ ok: false, text: "Lỗi kết nối khi chuyển ảnh sang Google Drive." });
+    } finally {
+      setBkBusy(false);
+    }
+  };
+
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -731,6 +763,14 @@ export default function AdminPage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d] disabled:opacity-50"
             >
               {bkBusy ? "Đang xử lý..." : "Sao lưu lên Google Drive ngay"}
+            </button>
+            <button
+              type="button"
+              disabled={bkBusy}
+              onClick={offloadPhotosToGDrive}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2 text-xs font-bold text-[#c2410c] hover:bg-orange-100 disabled:opacity-50"
+            >
+              Chuyển ảnh cũ sang Google Drive
             </button>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100">
               Khôi phục từ file Backup (.json)
