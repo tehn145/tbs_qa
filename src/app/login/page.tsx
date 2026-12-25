@@ -19,9 +19,6 @@ const QUALITY_TICKER = [
 const TBS_BG_IMAGES = [
   "/images/tbs-1.jpg",
   "/images/tbs-2.jpg",
-  "/images/tbs-3.jpg",
-  "/images/tbs-4.jpg",
-  "/images/tbs-5.jpg",
 ];
 
 export default function LoginPage() {
@@ -91,8 +88,14 @@ export default function LoginPage() {
       <section className="relative flex min-h-[280px] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#008744] via-[#15803d] to-[#ea580c] p-6 sm:p-8 lg:col-span-6 xl:col-span-7 lg:min-h-screen lg:p-10">
         <img
           src={bgSrc}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+        />
+        <img
+          src={bgSrc}
           alt="Trụ sở chính TBS Group — HEAD OFFICE"
-          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
+          className="absolute inset-0 h-full w-full object-contain object-center transition-opacity duration-500"
         />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/85 via-[#0f172a]/40 to-[#0f172a]/20" />
 

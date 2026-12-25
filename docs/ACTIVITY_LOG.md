@@ -461,3 +461,24 @@
   - Server helper: [gdrive.ts](file:///d:/tbs_qc/src/lib/server/gdrive.ts) & API Admin [backup/route.ts](file:///d:/tbs_qc/src/app/api/admin/backup/route.ts).
   - Tự động đẩy ảnh minh chứng lỗi sang Google Drive (nếu đã cấu hình `GDRIVE_WEBHOOK_URL` + `GDRIVE_SECRET`) tại [qc/[id]/route.ts](file:///d:/tbs_qc/src/app/api/inspections/qc/[id]/route.ts), giữ fallback base64 nếu chưa cấu hình.
   - Thêm khung **`Sao lưu & Khôi phục dữ liệu (Google Drive 5 TB)`** trong [admin/page.tsx](file:///d:/tbs_qc/src/app/(app)/admin/page.tsx) với 3 nút: **`Tải Backup JSON về máy`**, **`Sao lưu lên Google Drive ngay`**, **`Khôi phục từ file Backup (.json)`**.
+
+## `[2026-12-25]` — Nạp Dữ Liệu Tuần (`21/12` → `25/12`) Từ `tbs-qa lỗi` & Tự Động Sao Lưu Google Drive 5 TB (`v3.8.0`)
+- **Bảo vệ repo ([.gitignore](file:///d:/tbs_qc/.gitignore)):** Thêm `tbs-qa lỗi/` để không commit ảnh và file Excel gốc lên GitHub.
+- **Tự động sao lưu Google Drive 5 TB:**
+  - Tạo [cron/backup/route.ts](file:///d:/tbs_qc/src/app/api/cron/backup/route.ts) & [vercel.json](file:///d:/tbs_qc/vercel.json) (chạy định kỳ **`23:00` giờ VN / `16:00 UTC`** mỗi đêm: tự chuyển ảnh base64 tồn đọng lên Google Drive + lưu `TBS_QMS_auto_backup_YYYY-MM-DD.json`).
+  - Thêm cơ chế backup ngầm không chặn trong [store.ts](file:///d:/tbs_qc/src/lib/server/store.ts) (tự lưu `TBS_QMS_daily_YYYY-MM-DD.json` 1 lần/ngày VN ngay sau khi flush Supabase thành công).
+- **Nạp dữ liệu thật từ `d:\tbs_qc\tbs-qa lỗi\` lên Supabase (`21/12` → `25/12`), giữ nguyên 16 tài khoản, 15 Claims và dữ liệu hiện có:**
+  - **QA (92 phiếu tổng, 41 ảnh, số lỗi > đạt cho từng nhân sự & toàn bộ phận):**
+    - Anh Oai (`u-oai`): +13 phiếu lỗi ảnh thật (Mã SAP `WL15848`–`WL15860`, đơn vị `Feet`) + 4 phiếu OK.
+    - Chị Hiền (`u-hien`): +8 phiếu lỗi ảnh thật (`Kiểm giày CFM (Conform)`, mã `J`/`S`/`P`) + 2 phiếu OK.
+    - Chị Thoa (`u-thoa`): +7 phiếu lỗi ảnh thật (Saucony `S2041`–`S2047`) + 2 phiếu OK.
+    - Chị Điệp (`u-diep`): +4 phiếu lỗi ảnh thật (In/Ép Saucony `S3011`–`S3014`) + 2 phiếu OK.
+  - **LAB (173 bản ghi tổng, 11 file Excel thật):**
+    - Hằng/Hải: 20 (chia đủ 3 bước: Chờ Hiệu test / Chờ nhập KQ / PASS).
+    - Tân Cắt liệu (`TAN_CUT`): 20 (10 Merrell + 10 Saucony, tách khỏi `/lab`).
+    - Uyên: 33 (15 3.1 + 10 Retest + 8 Slip).
+    - Hà: 28 (10 In/Ép + 10 Đế 3.4 + 8 Compounds 3.1).
+    - Long: 12 (3.2) + 15 Prop 65 + 10 RSL.
+- **Kiểm thử `v3.8.0`:**
+  - `npm run typecheck`: **PASS** (0 lỗi).
+  - `npm run build`: **PASS** (**53/53 routes**, bao gồm `/api/cron/backup`).

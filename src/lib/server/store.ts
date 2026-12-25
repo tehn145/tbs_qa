@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createSeedState, type QmsDatabaseState } from "./seed-data";
+import { isGDriveConfigured, uploadBackupToGDrive } from "./gdrive";
 import type { ActorSnapshot, AuditLogEntry, QcInspection, SmartAlert } from "@/types/qms";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -20,6 +21,8 @@ declare global {
   var __tbsQmsCloudLoadPromise: Promise<void> | undefined;
   // eslint-disable-next-line no-var
   var __tbsQmsCloudWritePromise: Promise<boolean> | undefined;
+  // eslint-disable-next-line no-var
+  var __tbsQmsLastAutoBackupDate: string | undefined;
   // eslint-disable-next-line no-var
   var __tbsQmsSupabaseAdmin: SupabaseClient | undefined;
 }
@@ -280,6 +283,14 @@ export async function flushCloudStore(state?: QmsDatabaseState): Promise<boolean
     if (!error) {
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
       globalThis.__tbsQmsCloudUpdatedAt = nextUpdatedAt;
+      // Passive non-blocking daily backup to Google Drive 5 TB (once per VN calendar day)
+      const vnDate = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+      if (isGDriveConfigured() && globalThis.__tbsQmsLastAutoBackupDate !== vnDate) {
+        globalThis.__tbsQmsLastAutoBackupDate = vnDate;
+        void uploadBackupToGDrive(`TBS_QMS_daily_${vnDate}.json`, JSON.stringify(payload)).catch(() => {
+          globalThis.__tbsQmsLastAutoBackupDate = undefined;
+        });
+      }
       return true;
     }
     return false;
