@@ -4,7 +4,8 @@ export function isGDriveConfigured(): boolean {
 
 export async function uploadBackupToGDrive(
   fileName: string,
-  jsonContent: string
+  jsonContent: string,
+  options?: { overwrite?: boolean }
 ): Promise<{ ok: boolean; fileName?: string; url?: string; sizeBytes?: number; error?: string }> {
   const url = process.env.GDRIVE_WEBHOOK_URL?.trim();
   const secret = process.env.GDRIVE_SECRET?.trim();
@@ -15,7 +16,13 @@ export async function uploadBackupToGDrive(
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "backup", secret, fileName, content: jsonContent }),
+      body: JSON.stringify({
+        action: "backup",
+        secret,
+        fileName,
+        content: jsonContent,
+        ...(options?.overwrite ? { overwrite: true } : {}),
+      }),
       redirect: "follow",
     });
     const data = (await res.json()) as { ok?: boolean; fileName?: string; url?: string; sizeBytes?: number; error?: string };

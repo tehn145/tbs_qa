@@ -744,7 +744,7 @@ export default function AdminPage() {
                 Sao lưu &amp; Khôi phục dữ liệu (Google Drive 5 TB)
               </h2>
               <p className="text-xs text-slate-600">
-                Chủ động lưu bản dự phòng JSON về máy hoặc đẩy thẳng lên thư mục Google Drive 5 TB (xem hướng dẫn 3 phút ở <code>docs/GOOGLE_DRIVE_SCRIPT.gs</code>).
+                Tự động sao lưu mỗi <strong>30 phút</strong> khi có thay đổi (qua trigger Apps Script trong <code>docs/GOOGLE_DRIVE_SCRIPT.gs</code> + tự đẩy nền mỗi khung 30 phút) và dự phòng hằng ngày lúc 23:00.
               </p>
             </div>
           </div>

@@ -1,21 +1,37 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { getSessionFromCookies, isAdmin } from "@/lib/auth";
 import { isGDriveConfigured, uploadBackupToGDrive, uploadPhotoToGDrive } from "@/lib/server/gdrive";
-import { appendAuditLog, ensureCloudStoreLoaded, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
+import {
+  appendAuditLog,
+  ensureCloudStoreLoaded,
+  fetchCloudUpdatedAt,
+  getCloudUpdatedAt,
+  getVnBackupSlot,
+  markAutoBackupSlot,
+  persistStore,
+  readStore,
+  waitForCloudFlush,
+} from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
 
-function vnTodayYmd(): string {
-  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+function secretMatches(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = crypto.createHash("sha256").update(provided).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 export async function GET(req: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
+  const cronSecret = process.env.CRON_SECRET?.trim() || "";
+  const gdriveSecret = process.env.GDRIVE_SECRET?.trim() || "";
   const authHeader = req.headers.get("authorization") || "";
+  const bearerToken = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
   const isVercelCronHeader = Boolean(req.headers.get("x-vercel-cron"));
 
   let authorized = false;
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+  if (bearerToken && (secretMatches(bearerToken, cronSecret) || secretMatches(bearerToken, gdriveSecret))) {
     authorized = true;
   } else if (!cronSecret && isVercelCronHeader) {
     authorized = true;
@@ -30,17 +46,31 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await ensureCloudStoreLoaded(true);
-  const state = readStore();
-
   if (!isGDriveConfigured()) {
     return NextResponse.json({
       ok: false,
       skipped: true,
       error: "Chưa cấu hình GDRIVE_WEBHOOK_URL và GDRIVE_SECRET trên Vercel.",
-      dbSizeKB: Math.round(JSON.stringify(state).length / 1024),
     });
   }
+
+  // Change-aware fast path for 30-min Apps Script trigger (~40 bytes egress when no edits occurred)
+  const reqUrl = new URL(req.url);
+  const since = (reqUrl.searchParams.get("since") || "").trim();
+  const force = reqUrl.searchParams.get("force") === "1";
+
+  const currentCloudUpdatedAt = await fetchCloudUpdatedAt();
+  if (!force && since && currentCloudUpdatedAt && currentCloudUpdatedAt === since) {
+    return NextResponse.json({
+      ok: true,
+      skipped: true,
+      reason: "no_changes",
+      cloudUpdatedAt: currentCloudUpdatedAt,
+    });
+  }
+
+  await ensureCloudStoreLoaded(true);
+  const state = readStore();
 
   let offloadedPhotos = 0;
   let offloadFailed = 0;
@@ -75,18 +105,24 @@ export async function GET(req: Request) {
     }
   }
 
-  const today = vnTodayYmd();
-  const fileName = `TBS_QMS_auto_backup_${today}.json`;
+  const slot = getVnBackupSlot();
+  const fileName = slot.fileName;
   const jsonContent = JSON.stringify(state);
-  const backupRes = await uploadBackupToGDrive(fileName, jsonContent);
+  const backupRes = await uploadBackupToGDrive(fileName, jsonContent, { overwrite: true });
 
-  if (offloadedPhotos > 0 || backupRes.ok) {
+  if (backupRes.ok) {
+    markAutoBackupSlot(slot.slotKey);
+  }
+
+  // Only write back to Supabase when photos were actually offloaded so unchanged
+  // 30-minute checks do NOT mutate `updated_at` and trigger an infinite backup loop.
+  if (offloadedPhotos > 0) {
     appendAuditLog(state, {
       entityType: "SETTING",
       entityId: "auto_backup_cron",
       action: "EXPORT",
       actorId: "system",
-      actorName: "Auto Backup (Cron)",
+      actorName: "Auto Backup (30m)",
       actorRole: "ADMIN",
       reason: backupRes.ok
         ? `Tự động sao lưu Google Drive: ${backupRes.fileName || fileName} (chuyển ${offloadedPhotos} ảnh mới, lỗi ${offloadFailed})`
@@ -96,13 +132,18 @@ export async function GET(req: Request) {
     await waitForCloudFlush();
   }
 
+  const finalCloudUpdatedAt = getCloudUpdatedAt() || currentCloudUpdatedAt;
+
   return NextResponse.json({
     ok: backupRes.ok,
+    skipped: false,
+    slotKey: slot.slotKey,
     fileName: backupRes.fileName || fileName,
     url: backupRes.url,
     offloadedPhotos,
     offloadFailed,
     dbSizeKB: Math.round(jsonContent.length / 1024),
+    cloudUpdatedAt: finalCloudUpdatedAt,
     error: backupRes.error,
   });
 }

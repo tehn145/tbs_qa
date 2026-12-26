@@ -22,9 +22,42 @@ declare global {
   // eslint-disable-next-line no-var
   var __tbsQmsCloudWritePromise: Promise<boolean> | undefined;
   // eslint-disable-next-line no-var
-  var __tbsQmsLastAutoBackupDate: string | undefined;
+  var __tbsQmsLastAutoBackupSlot: string | undefined;
   // eslint-disable-next-line no-var
   var __tbsQmsSupabaseAdmin: SupabaseClient | undefined;
+}
+
+export function getVnBackupSlot(nowMs = Date.now()): { slotKey: string; vnDate: string; fileName: string } {
+  const vnIso = new Date(nowMs + 7 * 3600_000).toISOString();
+  const vnDate = vnIso.slice(0, 10);
+  const hh = vnIso.slice(11, 13);
+  const mm = Number(vnIso.slice(14, 16)) < 30 ? "00" : "30";
+  const slotKey = `${vnDate}_${hh}-${mm}`;
+  return { slotKey, vnDate, fileName: `TBS_QMS_auto_${slotKey}.json` };
+}
+
+export function getCloudUpdatedAt(): string | undefined {
+  return globalThis.__tbsQmsCloudUpdatedAt;
+}
+
+export function markAutoBackupSlot(slotKey: string): void {
+  globalThis.__tbsQmsLastAutoBackupSlot = slotKey;
+}
+
+export async function fetchCloudUpdatedAt(): Promise<string | null> {
+  const client = getSupabaseAdmin();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from("qms_app_state")
+      .select("updated_at")
+      .eq("id", CLOUD_STATE_ID)
+      .maybeSingle();
+    if (error || !data?.updated_at) return null;
+    return String(data.updated_at);
+  } catch {
+    return null;
+  }
 }
 
 export function isSupabaseCloudEnabled(): boolean {
@@ -283,13 +316,19 @@ export async function flushCloudStore(state?: QmsDatabaseState): Promise<boolean
     if (!error) {
       globalThis.__tbsQmsCloudLoadedAt = Date.now();
       globalThis.__tbsQmsCloudUpdatedAt = nextUpdatedAt;
-      // Passive non-blocking daily backup to Google Drive 5 TB (once per VN calendar day)
-      const vnDate = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-      if (isGDriveConfigured() && globalThis.__tbsQmsLastAutoBackupDate !== vnDate) {
-        globalThis.__tbsQmsLastAutoBackupDate = vnDate;
-        void uploadBackupToGDrive(`TBS_QMS_daily_${vnDate}.json`, JSON.stringify(payload)).catch(() => {
-          globalThis.__tbsQmsLastAutoBackupDate = undefined;
-        });
+      // Passive non-blocking 30-minute slot backup to Google Drive 5 TB (at most once per 30-min VN slot)
+      if (isGDriveConfigured()) {
+        const slot = getVnBackupSlot();
+        if (globalThis.__tbsQmsLastAutoBackupSlot !== slot.slotKey) {
+          globalThis.__tbsQmsLastAutoBackupSlot = slot.slotKey;
+          void uploadBackupToGDrive(slot.fileName, JSON.stringify(payload), { overwrite: true })
+            .then((res) => {
+              if (!res.ok) globalThis.__tbsQmsLastAutoBackupSlot = undefined;
+            })
+            .catch(() => {
+              globalThis.__tbsQmsLastAutoBackupSlot = undefined;
+            });
+        }
       }
       return true;
     }
