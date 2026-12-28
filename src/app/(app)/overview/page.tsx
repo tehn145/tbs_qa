@@ -21,6 +21,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
+import { canGuestView, isGuestAccount } from "@/lib/guest-access";
 import type { SafeUser } from "@/types/qms";
 
 interface EventPreset {
@@ -481,24 +482,34 @@ export default function OverviewPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {(me?.role === "ADMIN" || me?.role === "DIRECTOR") && (
+            {((isGuestAccount(me) && canGuestView(me, "DASHBOARD")) || (!isGuestAccount(me) && (me?.role === "ADMIN" || me?.role === "DIRECTOR"))) && (
               <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#065f46] shadow-sm hover:bg-[#ecfdf5]">
                 <Gauge className="h-4 w-4" /> Dashboard Điều hành <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}
-            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA") && (
+            {!isGuestAccount(me) && (me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "QA") && (
               <Link href="/qc-check" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
                 <CheckCircle2 className="h-4 w-4" /> Nhập Tracking QA
               </Link>
             )}
-            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "CLAIMS_MANAGER") && (
-              <Link href="/claims" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
-                <Target className="h-4 w-4" /> Claims &amp; Đầu vào
+            {isGuestAccount(me) && (canGuestView(me, "RECORDS_OAI") || canGuestView(me, "RECORDS_ALL") || canGuestView(me, "RECORDS_CFA")) && (
+              <Link href="/records" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
+                <CheckCircle2 className="h-4 w-4" /> {canGuestView(me, "RECORDS_ALL") ? "Xem Kho phiếu kiểm" : canGuestView(me, "RECORDS_OAI") ? "Xem Phiếu vật tư (Oai)" : "Xem Phiếu CFA"}
               </Link>
             )}
-            {(me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER" || me?.role === "QA_LAB") && (
+            {((isGuestAccount(me) && canGuestView(me, "CLAIMS")) || (!isGuestAccount(me) && (me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "CLAIMS_MANAGER"))) && (
+              <Link href="/claims" className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#c2410c]">
+                <Target className="h-4 w-4" /> {isGuestAccount(me) ? "Xem Claims" : "Claims & Đầu vào"}
+              </Link>
+            )}
+            {((isGuestAccount(me) && canGuestView(me, "LAB_FLOW")) || (!isGuestAccount(me) && (me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER" || me?.role === "QA_LAB"))) && (
               <Link href="/lab" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
-                <FlaskConical className="h-4 w-4" /> Nhập Tracking LAB
+                <FlaskConical className="h-4 w-4" /> {isGuestAccount(me) ? "Xem Phòng LAB" : "Nhập Tracking LAB"}
+              </Link>
+            )}
+            {isGuestAccount(me) && canGuestView(me, "PROP65_RSL") && (
+              <Link href="/prop65-rsl" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">
+                <ShieldCheck className="h-4 w-4" /> Xem Prop 65 · RSL
               </Link>
             )}
             <Link href="/profile" className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/25">

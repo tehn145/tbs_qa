@@ -54,6 +54,7 @@ export function guestHomePath(user: GuestCheckTarget | null | undefined): string
 export const GUEST_PRESETS: Array<{ label: string; views: GuestViewKey[] }> = [
   { label: "Sourcing (chỉ Anh Oai)", views: ["OVERVIEW", "RECORDS_OAI"] },
   { label: "Khách Brand (Tổng quan · LAB · Prop 65)", views: ["OVERVIEW", "DASHBOARD", "LAB_FLOW", "PROP65_RSL", "RECORDS_ALL"] },
+  { label: "Xem hết (trừ Claims)", views: GUEST_VIEW_OPTIONS.filter((o) => o.key !== "CLAIMS").map((o) => o.key) },
   { label: "Xem toàn bộ (Read-only)", views: GUEST_VIEW_OPTIONS.map((o) => o.key) },
   { label: "Chỉ trang Giới thiệu", views: ["OVERVIEW"] },
 ];

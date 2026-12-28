@@ -159,7 +159,7 @@ export async function POST(req: Request) {
     passwordHash: hashPassword(initialPassword),
     passwordEnc: encryptPasswordForAdmin(initialPassword),
     passwordChangedAt: null,
-    role: d.role as UserRole,
+    role: (isGuest ? "SOURCING_VIEWER" : d.role) as UserRole,
     taskScope,
     workshopIds: isGuest ? [] : Array.from(new Set(d.workshopIds.filter(Boolean))),
     canCfa: isGuest ? false : (d.canCfa ?? d.role === "ADMIN"),
@@ -346,6 +346,13 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: `Mã nhân viên ${nextEmployeeCode} đã được dùng cho tài khoản khác.` }, { status: 409 });
   }
 
+  if (body.isGuest === false && (body.role || user.role) === "SOURCING_VIEWER") {
+    return NextResponse.json(
+      { error: "Vai trò Đội Sourcing luôn là tài khoản Khách (chỉ xem). Hãy đổi vai trò sang QA / LAB nếu muốn tắt chế độ Guest." },
+      { status: 400 }
+    );
+  }
+
   const before = {
     fullName: user.fullName,
     employeeCode: user.employeeCode,
@@ -385,14 +392,16 @@ export async function PATCH(req: Request) {
   if (body.employeeCode !== undefined) user.employeeCode = nextEmployeeCode;
   if (body.email !== undefined) user.email = nextEmail;
   if (typeof body.isActive === "boolean") user.isActive = body.isActive;
-  if (body.role) user.role = body.role;
-  if (body.taskScope !== undefined) user.taskScope = nextTaskScope;
   if (body.title !== undefined) user.title = body.title.trim();
   if (nextIsGuest) {
+    user.role = "SOURCING_VIEWER";
+    user.taskScope = "SOURCING_OAI_VIEWER";
     user.canCfa = false;
     user.labAccess = false;
     user.workshopIds = [];
   } else {
+    if (body.role) user.role = body.role;
+    if (body.taskScope !== undefined) user.taskScope = nextTaskScope;
     if (Array.isArray(body.workshopIds)) user.workshopIds = Array.from(new Set(body.workshopIds.filter(Boolean)));
     if (typeof body.canCfa === "boolean") user.canCfa = body.canCfa;
     if (typeof body.labAccess === "boolean") user.labAccess = body.labAccess;

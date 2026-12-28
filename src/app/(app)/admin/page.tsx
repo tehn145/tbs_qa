@@ -82,7 +82,7 @@ function GuestViewsPicker({
             Chọn các mục Khách được phép XEM (Chỉ xem — Read-only)
           </div>
           <div className="text-[10px] text-blue-800/80">
-            Tài khoản Guest không thể thêm / sửa / xóa dữ liệu. Đã chọn <strong>{value.length}</strong> / {GUEST_VIEW_OPTIONS.length} mục.
+            Đã chọn <strong>{value.length}</strong> / {GUEST_VIEW_OPTIONS.length} mục. Mẹo: bấm <b>&quot;Xem toàn bộ (Read-only)&quot;</b> rồi bỏ tích mục muốn ẩn (VD: bỏ tích <b>Claim khách hàng</b>).
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -107,11 +107,31 @@ function GuestViewsPicker({
       </div>
 
       <div className="grid gap-2.5 md:grid-cols-2">
-        {groups.map((grp) => (
+        {groups.map((grp) => {
+          const groupOpts = GUEST_VIEW_OPTIONS.filter((o) => o.group === grp);
+          const allSelected = groupOpts.every((o) => value.includes(o.key));
+          const toggleGroup = () => {
+            const keys = groupOpts.map((o) => o.key);
+            if (allSelected) {
+              onChange(value.filter((k) => !keys.includes(k)));
+            } else {
+              onChange(Array.from(new Set([...value, ...keys])));
+            }
+          };
+          return (
           <div key={grp} className="rounded-xl border border-blue-100 bg-white p-2.5">
-            <div className="mb-1.5 text-[10px] font-extrabold tracking-wide text-slate-500 uppercase">{grp}</div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="text-[10px] font-extrabold tracking-wide text-slate-500 uppercase">{grp}</div>
+              <button
+                type="button"
+                onClick={toggleGroup}
+                className="text-[10px] font-bold text-blue-700 hover:underline"
+              >
+                {allSelected ? "Bỏ nhóm" : "Chọn cả nhóm"}
+              </button>
+            </div>
             <div className="space-y-1.5">
-              {GUEST_VIEW_OPTIONS.filter((o) => o.group === grp).map((opt) => {
+              {groupOpts.map((opt) => {
                 const checked = value.includes(opt.key);
                 return (
                   <label
@@ -128,8 +148,17 @@ function GuestViewsPicker({
                       onChange={() => toggle(opt.key)}
                       className="mt-0.5 shrink-0 accent-[#008744]"
                     />
-                    <span className="min-w-0 leading-tight">
-                      <span className="block text-[11px] font-bold text-[#0f172a]">{opt.label}</span>
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#0f172a]">{opt.label}</span>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                            checked ? "bg-emerald-100 text-[#065f46]" : "bg-slate-100 text-slate-400"
+                          }`}
+                        >
+                          {checked ? "Được xem" : "Ẩn"}
+                        </span>
+                      </span>
                       <span className="block text-[10px] text-slate-500">{opt.desc}</span>
                     </span>
                   </label>
@@ -137,7 +166,8 @@ function GuestViewsPicker({
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -740,13 +770,19 @@ export default function AdminPage() {
                   <input
                     type="checkbox"
                     checked={newUser.isGuest}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const checked = e.target.checked;
                       setNewUser((prev) => ({
                         ...prev,
-                        isGuest: e.target.checked,
-                        employeeCode: e.target.checked ? "" : prev.employeeCode,
-                      }))
-                    }
+                        isGuest: checked,
+                        role: checked ? "SOURCING_VIEWER" : prev.role === "SOURCING_VIEWER" ? "QA" : prev.role,
+                        employeeCode: checked ? "" : prev.employeeCode,
+                        guestAllowedViews:
+                          checked && prev.guestAllowedViews.length === 0
+                            ? ["OVERVIEW", "RECORDS_OAI"]
+                            : prev.guestAllowedViews,
+                      }));
+                    }}
                   />
                   Tài khoản khách (Guest — không cần Mã NV)
                 </label>
@@ -869,7 +905,7 @@ export default function AdminPage() {
                       <option value="QA_LAB">Nhân viên LAB</option>
                       <option value="LAB_MANAGER">Trưởng phòng LAB</option>
                       <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                      <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                      <option value="SOURCING_VIEWER">Khách / Sourcing (Guest — tự chọn mục xem)</option>
                       <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
                       <option value="ADMIN">Admin (Toàn quyền)</option>
                     </select>
@@ -1017,6 +1053,9 @@ export default function AdminPage() {
                                   </span>
                                 );
                               })}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Bấm &quot;Sửa quyền&quot; để chọn / bỏ từng mục
                             </div>
                           </div>
                         ) : (
@@ -1408,7 +1447,18 @@ export default function AdminPage() {
                 <input
                   type="checkbox"
                   checked={editForm.isGuest}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, isGuest: e.target.checked }))}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setEditForm((prev) => ({
+                      ...prev,
+                      isGuest: checked,
+                      role: checked ? "SOURCING_VIEWER" : prev.role === "SOURCING_VIEWER" ? "QA" : prev.role,
+                      guestAllowedViews:
+                        checked && prev.guestAllowedViews.length === 0
+                          ? ["OVERVIEW", "RECORDS_OAI"]
+                          : prev.guestAllowedViews,
+                    }));
+                  }}
                 />
                 Tài khoản khách (Guest — không bắt buộc Mã nhân viên)
               </label>
@@ -1514,7 +1564,7 @@ export default function AdminPage() {
                     <option value="QA_LAB">Nhân viên LAB</option>
                     <option value="LAB_MANAGER">Trưởng phòng LAB</option>
                     <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                    <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                    <option value="SOURCING_VIEWER">Khách / Sourcing (Guest — tự chọn mục xem)</option>
                     <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
                     <option value="ADMIN">Admin (Toàn quyền)</option>
                   </select>

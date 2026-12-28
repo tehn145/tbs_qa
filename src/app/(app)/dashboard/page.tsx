@@ -18,6 +18,7 @@ import {
 import { EChartBox } from "@/components/EChartBox";
 import { ExecutiveWorkspaceCharts } from "@/components/RoleChartsPanel";
 import { formatNumber, formatPct, getVietnameseGreeting, todayYmd } from "@/lib/format";
+import { canGuestView, isGuestAccount } from "@/lib/guest-access";
 import type { Ai4m1eAnalysis, ChainAuditRating, MasterDataBundle, SafeUser } from "@/types/qms";
 
 interface DashboardData {
@@ -262,9 +263,11 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          <button onClick={handleAiAnalyze} disabled={aiLoading} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#008744] via-[#15803d] to-[#ea580c] px-4 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-60">
-            <Sparkles className="h-4 w-4 text-[#fef3c7]" /> {aiLoading ? "Đang phân tích..." : "AI 4M1E"}
-          </button>
+          {!isGuestAccount(me) && (
+            <button onClick={handleAiAnalyze} disabled={aiLoading} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#008744] via-[#15803d] to-[#ea580c] px-4 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-60">
+              <Sparkles className="h-4 w-4 text-[#fef3c7]" /> {aiLoading ? "Đang phân tích..." : "AI 4M1E"}
+            </button>
+          )}
 
           <div className="relative">
             <button onClick={() => setExportOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-2 text-xs font-bold text-[#0f172a]">
@@ -272,9 +275,11 @@ export default function DashboardPage() {
             </button>
             {exportOpen && (
               <div className="absolute right-0 z-30 mt-2 w-48 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-xl">
-                <button onClick={() => { window.location.href = `/api/export/excel?fromDate=${fromDate}&toDate=${toDate}&workshopId=${workshopId}&styleCode=${styleCode}`; setExportOpen(false); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold hover:bg-[#ecfdf5]">
-                  <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Excel (.xlsx)
-                </button>
+                {(!isGuestAccount(me) || canGuestView(me, "REPORTS")) && (
+                  <button onClick={() => { window.location.href = `/api/export/excel?fromDate=${fromDate}&toDate=${toDate}&workshopId=${workshopId}&styleCode=${styleCode}`; setExportOpen(false); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold hover:bg-[#ecfdf5]">
+                    <FileSpreadsheet className="h-4 w-4 text-[#008744]" /> Excel (.xlsx)
+                  </button>
+                )}
                 <button onClick={() => { setExportOpen(false); setTimeout(() => window.print(), 150); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-left text-xs font-semibold hover:bg-[#ecfdf5]">
                   <Printer className="h-4 w-4 text-slate-600" /> In / PDF A4
                 </button>
@@ -330,6 +335,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Active LAB Facilities Row (3.1 & 3.2 Testing) */}
+      {(!isGuestAccount(me) || canGuestView(me, "LAB_FLOW")) && (
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display flex items-center gap-2 text-sm font-bold text-[#0f172a]">
@@ -355,6 +361,7 @@ export default function DashboardPage() {
           ))}
         </div>
       </div>
+      )}
 
       {/* AI 4M1E Report */}
       {aiReport && (

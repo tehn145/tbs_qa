@@ -41,7 +41,7 @@ export async function GET(req: Request) {
   const guest = isGuestSession(session);
   const canSeeAllQa = exec || canReviewInputQa(session) || canGuestView(session, "DASHBOARD") || canGuestView(session, "RECORDS_ALL");
   const canSeeOwnQa = !guest && session.role === "QA";
-  const canSeeLab = exec || canAccessLab(session);
+  const canSeeLab = exec || (guest ? canGuestView(session, "LAB_FLOW") : canAccessLab(session));
   const canSeeClaims = exec || canAccessClaims(session);
 
   // 1. QA By Person (OK vs NG + Top Defects for Hiền, Điệp, Oai, Thoa)

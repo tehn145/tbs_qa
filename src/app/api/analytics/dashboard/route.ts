@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canGuestView, canReviewInputQa, getSessionFromCookies, isExecutive } from "@/lib/auth";
+import { canGuestView, canReviewInputQa, getSessionFromCookies, isExecutive, isGuestSession } from "@/lib/auth";
 import { buildDashboardAnalytics } from "@/lib/server/analytics";
 import { readStore } from "@/lib/server/store";
 
@@ -28,5 +28,28 @@ export async function GET(req: Request) {
 
   const state = readStore();
   const data = buildDashboardAnalytics(state, filter);
+  if (isGuestSession(session)) {
+    if (!canGuestView(session, "LAB_FLOW")) {
+      data.labSummary = [];
+    }
+    if (!canGuestView(session, "CAP")) {
+      data.capSummary = { total: 0, open: 0, inProgress: 0, closed: 0 };
+    }
+    if (!canGuestView(session, "RECYCLING")) {
+      data.recycleSummary = {
+        totalRework: 0,
+        totalReworkInspected: 0,
+        blockRatePct: 0,
+        subjectiveQty: 0,
+        objectiveQty: 0,
+        targetPct: data.recycleSummary.targetPct,
+        recordsCount: 0,
+      };
+    }
+    if (!canGuestView(session, "CFA_ANALYTICS") && !canGuestView(session, "RECORDS_CFA")) {
+      data.kpis.cfaPassCount = 0;
+      data.kpis.cfaFailCount = 0;
+    }
+  }
   return NextResponse.json(data);
 }
