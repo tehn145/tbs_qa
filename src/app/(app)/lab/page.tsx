@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isGuestAccount } from "@/lib/guest-access";
 import {
   ArrowRight,
   CheckCircle2,
@@ -312,19 +313,21 @@ export default function LabPage() {
     load();
   }, [load]);
 
+  const isGuest = isGuestAccount(me);
   const activeScope = useMemo(() => {
     if (!me) return "LAB_MANAGER";
+    if (isGuest) return "LAB_MANAGER";
     if (me.role === "QA_LAB" && me.taskScope) return me.taskScope;
     if (me.role === "ADMIN" || me.role === "DIRECTOR" || me.role === "LAB_MANAGER") {
       return adminScope;
     }
     return "LAB_MANAGER";
-  }, [me, adminScope]);
+  }, [me, isGuest, adminScope]);
 
   const meta = SCOPE_META[activeScope] || SCOPE_META.LAB_MANAGER;
-  const canManageLab = me?.role === "ADMIN" || me?.role === "LAB_MANAGER";
-  const isReadOnly = me?.role === "DIRECTOR";
-  const isExec = me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
+  const canManageLab = !isGuest && (me?.role === "ADMIN" || me?.role === "LAB_MANAGER");
+  const isReadOnly = isGuest || me?.role === "DIRECTOR";
+  const isExec = isGuest || me?.role === "ADMIN" || me?.role === "DIRECTOR" || me?.role === "LAB_MANAGER";
   const canDoCut = canManageLab || activeScope === "LAB_TAN_CUT";
   const canDoExecute = canManageLab || activeScope === "LAB_HIEU_SKU";
   const canEnterResult =

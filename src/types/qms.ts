@@ -1,5 +1,51 @@
 export type UserRole = "ADMIN" | "DIRECTOR" | "LAB_MANAGER" | "CLAIMS_MANAGER" | "QA" | "QA_LAB" | "SOURCING_VIEWER";
 
+export type GuestViewKey =
+  | "OVERVIEW"
+  | "DASHBOARD"
+  | "RFT_REALTIME"
+  | "SIX_SIGMA"
+  | "RECORDS_OAI"
+  | "RECORDS_ALL"
+  | "RECORDS_CFA"
+  | "LAB_FLOW"
+  | "PROP65_RSL"
+  | "CLAIMS"
+  | "CAP"
+  | "RECYCLING"
+  | "CRITICAL_POINTS"
+  | "REPORTS"
+  | "CFA_ANALYTICS";
+
+export interface GuestViewOption {
+  key: GuestViewKey;
+  label: string;
+  shortLabel: string;
+  desc: string;
+  group: string;
+  href: string;
+}
+
+export const GUEST_VIEW_OPTIONS: GuestViewOption[] = [
+  { key: "OVERVIEW", label: "Giới thiệu & Mục tiêu 2027", shortLabel: "Giới thiệu", desc: "Trang giới thiệu, tiêu chuẩn RSL mới & đánh giá khách hàng", group: "Tổng quan & Biểu đồ", href: "/overview" },
+  { key: "DASHBOARD", label: "Dashboard Điều hành", shortLabel: "Dashboard", desc: "KPI tổng thể QA/LAB, Pareto lỗi & xu hướng RFT", group: "Tổng quan & Biểu đồ", href: "/dashboard" },
+  { key: "RFT_REALTIME", label: "RFT Phân xưởng", shortLabel: "RFT", desc: "Theo dõi RFT từng phân xưởng / tổ theo ngày", group: "Tổng quan & Biểu đồ", href: "/rft-realtime" },
+  { key: "SIX_SIGMA", label: "Phân tích 6 Sigma", shortLabel: "6 Sigma", desc: "Biểu đồ năng lực chất lượng & chỉ số lỗi", group: "Tổng quan & Biểu đồ", href: "/six-sigma" },
+  { key: "RECORDS_OAI", label: "Phiếu kiểm Vật tư (Anh Oai)", shortLabel: "Vật tư Oai", desc: "Chỉ xem phiếu vật tư Da/PU/Mesh của anh Oai (tách OK / Lỗi)", group: "Kho Phiếu kiểm", href: "/records" },
+  { key: "RECORDS_ALL", label: "Phiếu kiểm QA (Tất cả)", shortLabel: "Phiếu QA", desc: "Xem toàn bộ phiếu QA (Oai · Điệp · Hiền · Thoa)", group: "Kho Phiếu kiểm", href: "/records" },
+  { key: "RECORDS_CFA", label: "Phiếu kiểm hàng CFA (AQL)", shortLabel: "Phiếu CFA", desc: "Xem tab Phiếu CFA kiểm hàng xuất AQL", group: "Kho Phiếu kiểm", href: "/records" },
+  { key: "LAB_FLOW", label: "Phòng LAB (3.1 & 3.2)", shortLabel: "LAB 3.1/3.2", desc: "Xem tiến độ, kết quả PASS/FAIL & Retest phòng LAB", group: "Phòng LAB & Tuân thủ", href: "/lab" },
+  { key: "PROP65_RSL", label: "Prop 65 · RSL · Cắt liệu", shortLabel: "Prop 65/RSL", desc: "Xem thống kê báo cáo Prop 65, RSL & cắt liệu (Tân)", group: "Phòng LAB & Tuân thủ", href: "/prop65-rsl" },
+  { key: "CLAIMS", label: "Claim khách hàng", shortLabel: "Claims", desc: "Xem danh sách QIR / TBS No & biểu đồ khiếu nại", group: "Nghiệp vụ & Báo cáo", href: "/claims" },
+  { key: "CAP", label: "Quản lý CAP", shortLabel: "CAP", desc: "Xem danh sách hành động khắc phục CAP", group: "Nghiệp vụ & Báo cáo", href: "/cap" },
+  { key: "RECYCLING", label: "Tổng hợp Tái chế", shortLabel: "Tái chế", desc: "Xem số liệu tái chế / Block Rate", group: "Nghiệp vụ & Báo cáo", href: "/recycling" },
+  { key: "CRITICAL_POINTS", label: "Trọng điểm mã giày", shortLabel: "Trọng điểm", desc: "Xem các lưu ý trọng điểm theo mã giày", group: "Nghiệp vụ & Báo cáo", href: "/critical-points" },
+  { key: "REPORTS", label: "Báo cáo tổng hợp (Excel)", shortLabel: "Báo cáo", desc: "Xem & xuất báo cáo tổng hợp Ngày / Tuần / Tháng", group: "Nghiệp vụ & Báo cáo", href: "/reports" },
+  { key: "CFA_ANALYTICS", label: "Phân tích kiểm hàng CFA", shortLabel: "PT CFA", desc: "Xem biểu đồ phân tích tỷ lệ đạt/lỗi kiểm hàng", group: "Nghiệp vụ & Báo cáo", href: "/cfa-analytics" },
+];
+
+export const GUEST_VIEW_KEY_SET = new Set<string>(GUEST_VIEW_OPTIONS.map((o) => o.key));
+
 export type TaskScope =
   | "ADMIN_ALL"
   | "DIRECTOR_VIEW"
@@ -73,6 +119,7 @@ export interface UserRecord {
   canCfa?: boolean;
   labAccess?: boolean;
   isGuest?: boolean;
+  guestAllowedViews?: GuestViewKey[];
   permissionsCustomizedAt?: string | null;
   avatarUrl?: string;
   isActive: boolean;
@@ -92,6 +139,7 @@ export interface SafeUser {
   canCfa?: boolean;
   labAccess?: boolean;
   isGuest?: boolean;
+  guestAllowedViews?: GuestViewKey[];
   permissionsCustomizedAt?: string | null;
   avatarUrl?: string;
   isActive: boolean;

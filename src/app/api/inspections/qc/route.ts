@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canAccessWorkshop, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canAccessWorkshop, canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import {
   appendAuditLog,
   evaluateSmartAlertsForQc,
@@ -71,7 +71,7 @@ const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai", "u-thoa"]);
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+  if (!isGuestSession(session) && (session.role === "LAB_MANAGER" || session.role === "QA_LAB")) {
     return NextResponse.json({ error: "Nhân sự LAB chỉ quản lý nghiệp vụ phòng LAB." }, { status: 403 });
   }
 
@@ -86,9 +86,15 @@ export async function GET(req: Request) {
 
   const state = readStore();
   let list = state.qcInspections.filter((r) => !r.isDeleted);
-  if (session.role === "SOURCING_VIEWER") {
-    // Sourcing team is strictly read-only viewer for anh Oai's material inspections
-    list = list.filter((r) => r.createdBy === "u-oai");
+  if (isGuestSession(session)) {
+    if (canGuestView(session, "RECORDS_ALL")) {
+      // Guest allowed to view all QA tickets (read-only)
+    } else if (canGuestView(session, "RECORDS_OAI")) {
+      // Guest allowed to view Anh Oai's material inspections only (read-only)
+      list = list.filter((r) => r.createdBy === "u-oai");
+    } else {
+      return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem phiếu kiểm QA." }, { status: 403 });
+    }
   } else if (session.role === "CLAIMS_MANAGER") {
     // Trần Hoài Bảo can view tickets from anh Oai, chị Điệp, chị Hiền, chị Thoa
     list = list.filter((r) => INPUT_TEAM_IDS.has(r.createdBy));
@@ -114,7 +120,7 @@ export async function POST(req: Request) {
   if (session.role === "DIRECTOR") {
     return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ toàn quyền xem (Read-only)." }, { status: 403 });
   }
-  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB" || session.role === "SOURCING_VIEWER") {
+  if (isGuestSession(session) || session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
     return NextResponse.json({ error: "Tài khoản này không được phép lập phiếu kiểm QA." }, { status: 403 });
   }
 

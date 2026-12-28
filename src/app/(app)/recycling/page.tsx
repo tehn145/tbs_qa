@@ -40,7 +40,7 @@ export default function RecyclingPage() {
     fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
   }, []);
 
-  const canWrite = user?.role === "ADMIN" || user?.taskScope === "QA_THOA_SAMPLE";
+  const canWrite = !user?.isGuest && (user?.role === "ADMIN" || user?.taskScope === "QA_THOA_SAMPLE");
 
   useEffect(() => {
     load();

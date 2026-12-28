@@ -17,7 +17,12 @@ import {
   waitForCloudFlush,
 } from "@/lib/server/store";
 import { computeUserKpiStats } from "@/lib/server/kpi";
-import type { TaskScope, UserRole } from "@/types/qms";
+import { GUEST_VIEW_KEY_SET, type GuestViewKey, type TaskScope, type UserRole } from "@/types/qms";
+
+function normalizeGuestViews(raw: unknown): GuestViewKey[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter((k): k is GuestViewKey => typeof k === "string" && GUEST_VIEW_KEY_SET.has(k))));
+}
 
 const VALID_TASK_SCOPES: TaskScope[] = [
   "ADMIN_ALL",
@@ -70,6 +75,7 @@ export async function GET() {
 const CreateUserSchema = z.object({
   employeeCode: z.string().optional().default(""),
   isGuest: z.boolean().optional().default(false),
+  guestAllowedViews: z.array(z.string()).optional(),
   fullName: z.string().min(2, "Họ và tên phải tối thiểu 2 ký tự."),
   title: z.string().optional().default(""),
   email: z.string().email("Email đăng nhập không hợp lệ."),
@@ -129,6 +135,20 @@ export async function POST(req: Request) {
   const defaultPass = getDefaultUserPassword(state);
   const initialPassword = rawPass || defaultPass;
   const nowIso = new Date().toISOString();
+  const effectiveGuestViews: GuestViewKey[] | undefined = isGuest
+    ? Array.isArray(d.guestAllowedViews)
+      ? normalizeGuestViews(d.guestAllowedViews)
+      : d.role === "SOURCING_VIEWER"
+      ? ["OVERVIEW", "RECORDS_OAI"]
+      : ["OVERVIEW"]
+    : undefined;
+
+  if (isGuest && effectiveGuestViews && effectiveGuestViews.length === 0) {
+    return NextResponse.json(
+      { error: "Tài khoản Khách (Guest) cần được chọn ít nhất 1 mục được phép xem." },
+      { status: 400 }
+    );
+  }
 
   const newUser = {
     id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -141,10 +161,11 @@ export async function POST(req: Request) {
     passwordChangedAt: null,
     role: d.role as UserRole,
     taskScope,
-    workshopIds: Array.from(new Set(d.workshopIds.filter(Boolean))),
-    canCfa: d.canCfa ?? d.role === "ADMIN",
-    labAccess: d.labAccess ?? (d.role === "QA_LAB" || d.role === "LAB_MANAGER" || d.role === "ADMIN"),
+    workshopIds: isGuest ? [] : Array.from(new Set(d.workshopIds.filter(Boolean))),
+    canCfa: isGuest ? false : (d.canCfa ?? d.role === "ADMIN"),
+    labAccess: isGuest ? false : (d.labAccess ?? (d.role === "QA_LAB" || d.role === "LAB_MANAGER" || d.role === "ADMIN")),
     isGuest,
+    guestAllowedViews: effectiveGuestViews,
     permissionsCustomizedAt: nowIso,
     isActive: d.isActive ?? true,
     createdAt: nowIso,
@@ -163,6 +184,7 @@ export async function POST(req: Request) {
       email: newUser.email,
       employeeCode: newUser.employeeCode || "(Guest)",
       isGuest: newUser.isGuest,
+      guestAllowedViews: newUser.guestAllowedViews,
       role: newUser.role,
       taskScope: newUser.taskScope,
       workshopIds: newUser.workshopIds,
@@ -190,6 +212,7 @@ export async function PATCH(req: Request) {
     includeSelf?: boolean;
     employeeCode?: string;
     isGuest?: boolean;
+    guestAllowedViews?: string[];
     fullName?: string;
     email?: string;
     isActive?: boolean;
@@ -279,20 +302,17 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ user: toSafeUser(user), resetTo: currentDefault });
   }
 
-  // Safety guards for Admin role / active status
+  // Safety guards for Admin role / active status / guest flag
   if (user.id === session.userId && body.isActive === false) {
     return NextResponse.json({ error: "Không thể tự khóa tài khoản Admin đang đăng nhập." }, { status: 400 });
   }
-  if (user.role === "ADMIN" && body.role && body.role !== "ADMIN") {
-    const otherActiveAdmins = state.users.filter((u) => u.id !== user.id && u.role === "ADMIN" && u.isActive).length;
-    if (otherActiveAdmins === 0) {
-      return NextResponse.json({ error: "Không thể hạ quyền Admin hoạt động cuối cùng của hệ thống." }, { status: 400 });
-    }
+  if (user.id === session.userId && body.isGuest === true) {
+    return NextResponse.json({ error: "Không thể tự chuyển tài khoản Admin đang đăng nhập thành Khách (Guest)." }, { status: 400 });
   }
-  if (user.role === "ADMIN" && body.isActive === false) {
-    const otherActiveAdmins = state.users.filter((u) => u.id !== user.id && u.role === "ADMIN" && u.isActive).length;
+  if (user.role === "ADMIN" && (body.role && body.role !== "ADMIN" || body.isGuest === true || body.isActive === false)) {
+    const otherActiveAdmins = state.users.filter((u) => u.id !== user.id && u.role === "ADMIN" && u.isActive && !u.isGuest).length;
     if (otherActiveAdmins === 0) {
-      return NextResponse.json({ error: "Không thể khóa Admin hoạt động cuối cùng của hệ thống." }, { status: 400 });
+      return NextResponse.json({ error: "Không thể hạ quyền, khóa hoặc chuyển thành Guest đối với Admin hoạt động cuối cùng." }, { status: 400 });
     }
   }
 
@@ -330,6 +350,7 @@ export async function PATCH(req: Request) {
     fullName: user.fullName,
     employeeCode: user.employeeCode,
     isGuest: Boolean(user.isGuest),
+    guestAllowedViews: user.guestAllowedViews,
     email: user.email,
     title: user.title,
     isActive: user.isActive,
@@ -339,6 +360,21 @@ export async function PATCH(req: Request) {
     canCfa: user.canCfa,
     labAccess: user.labAccess,
   };
+
+  if (nextIsGuest && body.guestAllowedViews !== undefined) {
+    const cleanedViews = normalizeGuestViews(body.guestAllowedViews);
+    if (cleanedViews.length === 0) {
+      return NextResponse.json(
+        { error: "Tài khoản Khách (Guest) cần được chọn ít nhất 1 mục được phép xem." },
+        { status: 400 }
+      );
+    }
+    user.guestAllowedViews = cleanedViews;
+  } else if (nextIsGuest && !Array.isArray(user.guestAllowedViews)) {
+    user.guestAllowedViews = user.role === "SOURCING_VIEWER" ? ["OVERVIEW", "RECORDS_OAI"] : ["OVERVIEW"];
+  } else if (body.isGuest === false) {
+    user.guestAllowedViews = undefined;
+  }
 
   if (body.fullName !== undefined) {
     const fn = body.fullName.trim();
@@ -352,9 +388,15 @@ export async function PATCH(req: Request) {
   if (body.role) user.role = body.role;
   if (body.taskScope !== undefined) user.taskScope = nextTaskScope;
   if (body.title !== undefined) user.title = body.title.trim();
-  if (Array.isArray(body.workshopIds)) user.workshopIds = Array.from(new Set(body.workshopIds.filter(Boolean)));
-  if (typeof body.canCfa === "boolean") user.canCfa = body.canCfa;
-  if (typeof body.labAccess === "boolean") user.labAccess = body.labAccess;
+  if (nextIsGuest) {
+    user.canCfa = false;
+    user.labAccess = false;
+    user.workshopIds = [];
+  } else {
+    if (Array.isArray(body.workshopIds)) user.workshopIds = Array.from(new Set(body.workshopIds.filter(Boolean)));
+    if (typeof body.canCfa === "boolean") user.canCfa = body.canCfa;
+    if (typeof body.labAccess === "boolean") user.labAccess = body.labAccess;
+  }
   user.permissionsCustomizedAt = new Date().toISOString();
 
   appendAuditLog(state, {
@@ -369,6 +411,7 @@ export async function PATCH(req: Request) {
       fullName: user.fullName,
       employeeCode: user.employeeCode,
       isGuest: Boolean(user.isGuest),
+      guestAllowedViews: user.guestAllowedViews,
       email: user.email,
       title: user.title,
       isActive: user.isActive,

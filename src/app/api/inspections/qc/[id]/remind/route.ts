@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canReviewInputQa, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canReviewInputQa, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
 
 const RemindSchema = z.object({
@@ -10,7 +10,7 @@ const RemindSchema = z.object({
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!canReviewInputQa(session) || session.role === "DIRECTOR") {
+  if (isGuestSession(session) || !canReviewInputQa(session) || session.role === "DIRECTOR") {
     return NextResponse.json({ error: "Chỉ Trần Hoài Bảo hoặc Admin được gửi nhắc nhở phiếu kiểm đầu vào." }, { status: 403 });
   }
 

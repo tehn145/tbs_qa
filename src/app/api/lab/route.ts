@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canAccessLab, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canAccessLab, canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, nextDocNo, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import {
   LAB_FACILITY_LABELS,
@@ -160,10 +160,32 @@ export async function GET(req: Request) {
     });
   }
 
+  const guest = isGuestSession(session);
+  const guestCanLabFlow = canGuestView(session, "LAB_FLOW");
+  const guestCanProp65Rsl = canGuestView(session, "PROP65_RSL");
   const canSeeAllLab =
-    session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "LAB_MANAGER";
+    session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "LAB_MANAGER" || (guest && guestCanLabFlow);
 
   const allTests = [...state.labTests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  if (guest && !guestCanLabFlow && guestCanProp65Rsl) {
+    const propItems = allTests.filter(
+      (t) =>
+        t.poNumber === "PROP65" ||
+        t.poNumber === "RSL" ||
+        t.poNumber === "TAN_CUT" ||
+        t.taskCategory === "CUT_MATERIAL" ||
+        t.taskCategory === "PROP65_32"
+    );
+    return NextResponse.json({
+      items: propItems,
+      facilities: [],
+      staffKpis: [],
+      queues: { waitingCut: [], readyForTest: [], testing: [], pendingResult: [] },
+      pendingRetests: [],
+      canSeeAllLab: false,
+    });
+  }
 
   // Pipeline queues (strictly exclude Tân cutting, Prop 65, and RSL standalone logs!)
   const flowTests = allTests.filter(
@@ -286,9 +308,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
+  if (isGuestSession(session) || session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
     return NextResponse.json(
-      { error: "Tài khoản quản lý/PGĐ ở chế độ xem giám sát (Read-only)." },
+      { error: "Tài khoản quản lý/PGĐ/Khách ở chế độ xem giám sát (Read-only)." },
       { status: 403 }
     );
   }
@@ -510,8 +532,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR") {
-    return NextResponse.json({ error: "Tài khoản PGĐ QLCL ở chế độ xem giám sát (Read-only)." }, { status: 403 });
+  if (isGuestSession(session) || session.role === "DIRECTOR") {
+    return NextResponse.json({ error: "Tài khoản PGĐ QLCL / Khách ở chế độ xem giám sát (Read-only)." }, { status: 403 });
   }
   if (!canAccessLab(session)) {
     return NextResponse.json({ error: "Không có quyền cập nhật quy trình LAB." }, { status: 403 });
@@ -717,7 +739,7 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "LAB_MANAGER") {
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "LAB_MANAGER")) {
     return NextResponse.json({ error: "Chỉ Trưởng phòng LAB (Lê Trường Vũ) hoặc Admin mới có quyền xóa phiếu LAB." }, { status: 403 });
   }
 

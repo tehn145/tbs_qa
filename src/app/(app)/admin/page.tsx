@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Download, Edit3, Eye, EyeOff, History, KeyRound, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
-import type { AuditLogEntry, MasterDataBundle, SafeUser, TaskScope, UserRole } from "@/types/qms";
-import { ROLE_LABELS, TASK_SCOPE_LABELS } from "@/types/qms";
+import type { AuditLogEntry, GuestViewKey, MasterDataBundle, SafeUser, TaskScope, UserRole } from "@/types/qms";
+import { GUEST_VIEW_OPTIONS, ROLE_LABELS, TASK_SCOPE_LABELS } from "@/types/qms";
+import { GUEST_PRESETS, getEffectiveGuestViews, isGuestAccount } from "@/lib/guest-access";
 
 function getRolePreset(role: UserRole): {
   taskScope: string;
@@ -59,6 +60,86 @@ function TaskScopeOptions() {
         <option value="LAB_TAN_CUT">Cắt liệu (Tân — ngoài luồng 3 bước)</option>
       </optgroup>
     </>
+  );
+}
+
+function GuestViewsPicker({
+  value,
+  onChange,
+}: {
+  value: GuestViewKey[];
+  onChange: (next: GuestViewKey[]) => void;
+}) {
+  const groups = Array.from(new Set(GUEST_VIEW_OPTIONS.map((o) => o.group)));
+  const toggle = (key: GuestViewKey) => {
+    onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key]);
+  };
+  return (
+    <div className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-[11px] font-extrabold text-blue-900">
+            Chọn các mục Khách được phép XEM (Chỉ xem — Read-only)
+          </div>
+          <div className="text-[10px] text-blue-800/80">
+            Tài khoản Guest không thể thêm / sửa / xóa dữ liệu. Đã chọn <strong>{value.length}</strong> / {GUEST_VIEW_OPTIONS.length} mục.
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {GUEST_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => onChange([...p.views])}
+              className="rounded-lg border border-blue-200 bg-white px-2 py-1 text-[10px] font-bold text-blue-800 hover:bg-blue-100"
+            >
+              {p.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-100"
+          >
+            Bỏ chọn
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-2.5 md:grid-cols-2">
+        {groups.map((grp) => (
+          <div key={grp} className="rounded-xl border border-blue-100 bg-white p-2.5">
+            <div className="mb-1.5 text-[10px] font-extrabold tracking-wide text-slate-500 uppercase">{grp}</div>
+            <div className="space-y-1.5">
+              {GUEST_VIEW_OPTIONS.filter((o) => o.group === grp).map((opt) => {
+                const checked = value.includes(opt.key);
+                return (
+                  <label
+                    key={opt.key}
+                    className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2 py-1.5 transition ${
+                      checked
+                        ? "border-[#008744]/40 bg-[#ecfdf5]/70"
+                        : "border-transparent hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggle(opt.key)}
+                      className="mt-0.5 shrink-0 accent-[#008744]"
+                    />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block text-[11px] font-bold text-[#0f172a]">{opt.label}</span>
+                      <span className="block text-[10px] text-slate-500">{opt.desc}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -254,6 +335,7 @@ export default function AdminPage() {
 
   const [newUser, setNewUser] = useState({
     isGuest: false,
+    guestAllowedViews: ["OVERVIEW", "RECORDS_OAI"] as GuestViewKey[],
     employeeCode: "",
     fullName: "",
     title: "",
@@ -275,6 +357,7 @@ export default function AdminPage() {
   const [editingUser, setEditingUser] = useState<UserWithStats | null>(null);
   const [editForm, setEditForm] = useState({
     isGuest: false,
+    guestAllowedViews: ["OVERVIEW", "RECORDS_OAI"] as GuestViewKey[],
     employeeCode: "",
     fullName: "",
     email: "",
@@ -377,9 +460,11 @@ export default function AdminPage() {
   };
 
   const openEditUser = (u: UserWithStats) => {
+    const guestFlag = isGuestAccount(u);
     setEditingUser(u);
     setEditForm({
-      isGuest: Boolean(u.isGuest || !u.employeeCode),
+      isGuest: guestFlag,
+      guestAllowedViews: guestFlag ? getEffectiveGuestViews(u) : ["OVERVIEW", "RECORDS_OAI"],
       employeeCode: u.employeeCode || "",
       fullName: u.fullName,
       email: u.email,
@@ -512,6 +597,7 @@ export default function AdminPage() {
     }
     setNewUser({
       isGuest: false,
+      guestAllowedViews: ["OVERVIEW", "RECORDS_OAI"],
       employeeCode: "",
       fullName: "",
       title: "",
@@ -730,111 +816,141 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 lg:grid-cols-12">
-                <div className="lg:col-span-4">
-                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
-                  <select
-                    value={newUser.role}
-                    onChange={(e) => {
-                      const role = e.target.value as UserRole;
-                      const preset = getRolePreset(role);
-                      setNewUser((prev) => ({
-                        ...prev,
-                        role,
-                        taskScope: preset.taskScope,
-                        workshopIds: preset.workshopIds,
-                        canCfa: preset.canCfa,
-                        labAccess: preset.labAccess,
-                        isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
-                      }));
-                    }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    <option value="QA">Nhân viên QA</option>
-                    <option value="QA_LAB">Nhân viên LAB</option>
-                    <option value="LAB_MANAGER">Trưởng phòng LAB</option>
-                    <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                    <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
-                    <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
-                    <option value="ADMIN">Admin (Toàn quyền)</option>
-                  </select>
-                </div>
-
-                <div className="lg:col-span-5">
-                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Phạm vi công việc chi tiết (Task Scope)</label>
-                  <select
-                    value={newUser.taskScope}
-                    onChange={(e) => setNewUser({ ...newUser, taskScope: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    <TaskScopeOptions />
-                  </select>
-                  {newUser.taskScope && TASK_SCOPE_LABELS[newUser.taskScope as TaskScope] && (
-                    <div className="mt-1 text-[10px] font-medium text-[#065f46]">
-                      → {TASK_SCOPE_LABELS[newUser.taskScope as TaskScope]}
+              {newUser.isGuest ? (
+                <div className="space-y-3">
+                  <GuestViewsPicker
+                    value={newUser.guestAllowedViews}
+                    onChange={(next) => setNewUser((prev) => ({ ...prev, guestAllowedViews: next }))}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <label className="text-[11px] font-bold text-slate-600">Trạng thái ban đầu:</label>
+                      <select
+                        value={newUser.isActive ? "ACTIVE" : "LOCKED"}
+                        onChange={(e) => setNewUser({ ...newUser, isActive: e.target.value === "ACTIVE" })}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold"
+                      >
+                        <option value="ACTIVE">Hoạt động ngay</option>
+                        <option value="LOCKED">Tạm khóa</option>
+                      </select>
                     </div>
-                  )}
-                </div>
-
-                <div className="lg:col-span-3">
-                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái ban đầu</label>
-                  <select
-                    value={newUser.isActive ? "ACTIVE" : "LOCKED"}
-                    onChange={(e) => setNewUser({ ...newUser, isActive: e.target.value === "ACTIVE" })}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    <option value="ACTIVE">Hoạt động ngay</option>
-                    <option value="LOCKED">Tạm khóa</option>
-                  </select>
-                </div>
-
-                <div className="lg:col-span-8">
-                  <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(master?.workshops || []).map((ws) => {
-                      const active = newUser.workshopIds.includes(ws.id);
-                      return (
-                        <button
-                          key={ws.id}
-                          type="button"
-                          onClick={() => toggleWorkshopInNew(ws.id)}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                            active
-                              ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
-                              : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                          }`}
-                        >
-                          {ws.code} — {ws.name.split(" (")[0]}
-                        </button>
-                      );
-                    })}
+                    <button
+                      type="submit"
+                      disabled={newUser.guestAllowedViews.length === 0}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d] disabled:opacity-50"
+                    >
+                      <Plus className="h-4 w-4" /> Cấp tài khoản khách
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-end justify-between gap-2 lg:col-span-4">
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={newUser.canCfa}
-                        onChange={(e) => setNewUser({ ...newUser, canCfa: e.target.checked })}
-                      />
-                      Quyền CFA (AQL)
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={newUser.labAccess}
-                        onChange={(e) => setNewUser({ ...newUser, labAccess: e.target.checked })}
-                      />
-                      Truy cập LAB
-                    </label>
+              ) : (
+                <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 lg:grid-cols-12">
+                  <div className="lg:col-span-4">
+                    <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
+                    <select
+                      value={newUser.role}
+                      onChange={(e) => {
+                        const role = e.target.value as UserRole;
+                        const preset = getRolePreset(role);
+                        setNewUser((prev) => ({
+                          ...prev,
+                          role,
+                          taskScope: preset.taskScope,
+                          workshopIds: preset.workshopIds,
+                          canCfa: preset.canCfa,
+                          labAccess: preset.labAccess,
+                          isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
+                          guestAllowedViews: role === "SOURCING_VIEWER" ? ["OVERVIEW", "RECORDS_OAI"] : prev.guestAllowedViews,
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="QA">Nhân viên QA</option>
+                      <option value="QA_LAB">Nhân viên LAB</option>
+                      <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                      <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                      <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                      <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
+                      <option value="ADMIN">Admin (Toàn quyền)</option>
+                    </select>
                   </div>
-                  <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]">
-                    <Plus className="h-4 w-4" /> Cấp tài khoản
-                  </button>
+
+                  <div className="lg:col-span-5">
+                    <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Phạm vi công việc chi tiết (Task Scope)</label>
+                    <select
+                      value={newUser.taskScope}
+                      onChange={(e) => setNewUser({ ...newUser, taskScope: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                    >
+                      <TaskScopeOptions />
+                    </select>
+                    {newUser.taskScope && TASK_SCOPE_LABELS[newUser.taskScope as TaskScope] && (
+                      <div className="mt-1 text-[10px] font-medium text-[#065f46]">
+                        → {TASK_SCOPE_LABELS[newUser.taskScope as TaskScope]}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái ban đầu</label>
+                    <select
+                      value={newUser.isActive ? "ACTIVE" : "LOCKED"}
+                      onChange={(e) => setNewUser({ ...newUser, isActive: e.target.value === "ACTIVE" })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="ACTIVE">Hoạt động ngay</option>
+                      <option value="LOCKED">Tạm khóa</option>
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-8">
+                    <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(master?.workshops || []).map((ws) => {
+                        const active = newUser.workshopIds.includes(ws.id);
+                        return (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            onClick={() => toggleWorkshopInNew(ws.id)}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
+                                : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                            }`}
+                          >
+                            {ws.code} — {ws.name.split(" (")[0]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-end justify-between gap-2 lg:col-span-4">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={newUser.canCfa}
+                          onChange={(e) => setNewUser({ ...newUser, canCfa: e.target.checked })}
+                        />
+                        Quyền CFA (AQL)
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={newUser.labAccess}
+                          onChange={(e) => setNewUser({ ...newUser, labAccess: e.target.checked })}
+                        />
+                        Truy cập LAB
+                      </label>
+                    </div>
+                    <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]">
+                      <Plus className="h-4 w-4" /> Cấp tài khoản
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </form>
           )}
 
@@ -887,32 +1003,51 @@ export default function AdminPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            u.role === "ADMIN" ? "bg-[#0f172a] text-white" :
-                            u.role === "DIRECTOR" ? "bg-[#ecfdf5] text-[#065f46]" :
-                            u.role === "CLAIMS_MANAGER" ? "bg-[#fef3c7] text-[#92400e]" :
-                            u.role === "SOURCING_VIEWER" ? "bg-blue-100 text-blue-800" :
-                            "bg-slate-100 text-slate-700"
-                          }`}>
-                            {ROLE_LABELS[u.role]}
-                          </span>
-                          {u.canCfa && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">CFA</span>
-                          )}
-                          {u.labAccess && (
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">LAB</span>
-                          )}
-                        </div>
-                        {u.taskScope && (
-                          <div className="mt-1 max-w-[240px] truncate text-[10px] text-slate-500" title={TASK_SCOPE_LABELS[u.taskScope]}>
-                            {u.taskScope}
+                        {isGuestAccount(u) ? (
+                          <div className="space-y-1">
+                            <span className="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-800">
+                              Khách — chỉ xem ({getEffectiveGuestViews(u).length} mục)
+                            </span>
+                            <div className="flex max-w-[260px] flex-wrap gap-1">
+                              {getEffectiveGuestViews(u).map((vk) => {
+                                const opt = GUEST_VIEW_OPTIONS.find((o) => o.key === vk);
+                                return (
+                                  <span key={vk} className="rounded bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold text-blue-700 ring-1 ring-blue-100">
+                                    {opt?.shortLabel || vk}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </div>
-                        )}
-                        {wsCodes.length > 0 && (
-                          <div className="mt-0.5 text-[10px] font-semibold text-slate-400">
-                            Xưởng: {wsCodes.join(" · ")}
-                          </div>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                u.role === "ADMIN" ? "bg-[#0f172a] text-white" :
+                                u.role === "DIRECTOR" ? "bg-[#ecfdf5] text-[#065f46]" :
+                                u.role === "CLAIMS_MANAGER" ? "bg-[#fef3c7] text-[#92400e]" :
+                                "bg-slate-100 text-slate-700"
+                              }`}>
+                                {ROLE_LABELS[u.role]}
+                              </span>
+                              {u.canCfa && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">CFA</span>
+                              )}
+                              {u.labAccess && (
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">LAB</span>
+                              )}
+                            </div>
+                            {u.taskScope && (
+                              <div className="mt-1 max-w-[240px] truncate text-[10px] text-slate-500" title={TASK_SCOPE_LABELS[u.taskScope]}>
+                                {u.taskScope}
+                              </div>
+                            )}
+                            {wsCodes.length > 0 && (
+                              <div className="mt-0.5 text-[10px] font-semibold text-slate-400">
+                                Xưởng: {wsCodes.join(" · ")}
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-[#008744] tabular-nums">{u.stats.todayCount ?? 0}</td>
@@ -1327,116 +1462,138 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2">
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label className="text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const preset = getRolePreset(editForm.role);
-                      setEditForm((prev) => ({
-                        ...prev,
-                        taskScope: preset.taskScope,
-                        workshopIds: preset.workshopIds,
-                        canCfa: preset.canCfa,
-                        labAccess: preset.labAccess,
-                        isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
-                      }));
-                    }}
-                    className="text-[10px] font-bold text-blue-700 hover:underline"
+            {editForm.isGuest ? (
+              <div className="space-y-3">
+                <GuestViewsPicker
+                  value={editForm.guestAllowedViews}
+                  onChange={(next) => setEditForm((prev) => ({ ...prev, guestAllowedViews: next }))}
+                />
+                <div className="flex items-center gap-2 text-xs">
+                  <label className="text-[11px] font-bold text-slate-600">Trạng thái tài khoản:</label>
+                  <select
+                    value={editForm.isActive ? "ACTIVE" : "LOCKED"}
+                    disabled={editingUser.id === me?.id}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, isActive: e.target.value === "ACTIVE" }))}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold disabled:bg-slate-100"
                   >
-                    Áp dụng mẫu theo vai trò
-                  </button>
+                    <option value="ACTIVE">Hoạt động</option>
+                    <option value="LOCKED">Đã khóa</option>
+                  </select>
                 </div>
-                <select
-                  value={editForm.role}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, role: e.target.value as UserRole }))}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                >
-                  <option value="QA">Nhân viên QA</option>
-                  <option value="QA_LAB">Nhân viên LAB</option>
-                  <option value="LAB_MANAGER">Trưởng phòng LAB</option>
-                  <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                  <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
-                  <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
-                  <option value="ADMIN">Admin (Toàn quyền)</option>
-                </select>
               </div>
-
-              <div>
-                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái tài khoản</label>
-                <select
-                  value={editForm.isActive ? "ACTIVE" : "LOCKED"}
-                  disabled={editingUser.id === me?.id}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, isActive: e.target.value === "ACTIVE" }))}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:bg-slate-100"
-                >
-                  <option value="ACTIVE">Hoạt động</option>
-                  <option value="LOCKED">Đã khóa</option>
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">
-                  Phạm vi công việc chi tiết (Task Scope)
-                </label>
-                <select
-                  value={editForm.taskScope}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, taskScope: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                >
-                  <TaskScopeOptions />
-                </select>
-                {editForm.taskScope && TASK_SCOPE_LABELS[editForm.taskScope as TaskScope] && (
-                  <div className="mt-1 text-[10px] font-medium text-[#065f46]">
-                    → {TASK_SCOPE_LABELS[editForm.taskScope as TaskScope]}
+            ) : (
+              <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const preset = getRolePreset(editForm.role);
+                        setEditForm((prev) => ({
+                          ...prev,
+                          taskScope: preset.taskScope,
+                          workshopIds: preset.workshopIds,
+                          canCfa: preset.canCfa,
+                          labAccess: preset.labAccess,
+                          isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
+                          guestAllowedViews: editForm.role === "SOURCING_VIEWER" ? ["OVERVIEW", "RECORDS_OAI"] : prev.guestAllowedViews,
+                        }));
+                      }}
+                      className="text-[10px] font-bold text-blue-700 hover:underline"
+                    >
+                      Áp dụng mẫu theo vai trò
+                    </button>
                   </div>
-                )}
-              </div>
+                  <select
+                    value={editForm.role}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, role: e.target.value as UserRole }))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="QA">Nhân viên QA</option>
+                    <option value="QA_LAB">Nhân viên LAB</option>
+                    <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                    <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                    <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                    <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
+                    <option value="ADMIN">Admin (Toàn quyền)</option>
+                  </select>
+                </div>
 
-              <div className="sm:col-span-2">
-                <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(master?.workshops || []).map((ws) => {
-                    const active = editForm.workshopIds.includes(ws.id);
-                    return (
-                      <button
-                        key={ws.id}
-                        type="button"
-                        onClick={() => toggleWorkshopInEdit(ws.id)}
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                          active
-                            ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
-                            : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                        }`}
-                      >
-                        {ws.code} — {ws.name.split(" (")[0]}
-                      </button>
-                    );
-                  })}
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái tài khoản</label>
+                  <select
+                    value={editForm.isActive ? "ACTIVE" : "LOCKED"}
+                    disabled={editingUser.id === me?.id}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, isActive: e.target.value === "ACTIVE" }))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:bg-slate-100"
+                  >
+                    <option value="ACTIVE">Hoạt động</option>
+                    <option value="LOCKED">Đã khóa</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">
+                    Phạm vi công việc chi tiết (Task Scope)
+                  </label>
+                  <select
+                    value={editForm.taskScope}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, taskScope: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  >
+                    <TaskScopeOptions />
+                  </select>
+                  {editForm.taskScope && TASK_SCOPE_LABELS[editForm.taskScope as TaskScope] && (
+                    <div className="mt-1 text-[10px] font-medium text-[#065f46]">
+                      → {TASK_SCOPE_LABELS[editForm.taskScope as TaskScope]}
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(master?.workshops || []).map((ws) => {
+                      const active = editForm.workshopIds.includes(ws.id);
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => toggleWorkshopInEdit(ws.id)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
+                              : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                          }`}
+                        >
+                          {ws.code} — {ws.name.split(" (")[0]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs sm:col-span-2">
+                  <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={editForm.canCfa}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, canCfa: e.target.checked }))}
+                    />
+                    Quyền CFA (AQL)
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={editForm.labAccess}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, labAccess: e.target.checked }))}
+                    />
+                    Truy cập LAB
+                  </label>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs sm:col-span-2">
-                <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={editForm.canCfa}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, canCfa: e.target.checked }))}
-                  />
-                  Quyền CFA (AQL)
-                </label>
-                <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={editForm.labAccess}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, labAccess: e.target.checked }))}
-                  />
-                  Truy cập LAB
-                </label>
-              </div>
-            </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
               <div>
@@ -1462,7 +1619,7 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={editBusy}
+                  disabled={editBusy || (editForm.isGuest && editForm.guestAllowedViews.length === 0)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d] disabled:opacity-50"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />

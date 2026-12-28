@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { getSessionFromCookies, isExecutive, toActorSnapshot } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isExecutive, toActorSnapshot } from "@/lib/auth";
 import { buildDashboardAnalytics } from "@/lib/server/analytics";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!isExecutive(session)) {
+  if (!isExecutive(session) && !canGuestView(session, "REPORTS")) {
     return NextResponse.json({ error: "Báo cáo Excel tổng hợp dành cho Admin và Ban Giám đốc. Vui lòng tải mẫu Tracking cá nhân trong mục làm việc." }, { status: 403 });
   }
 

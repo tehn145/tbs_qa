@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Camera, Download, Eye, FolderKanban, History, Lock, Printer, Search, Trash2, X } from "lucide-react";
 import { formatDateTimeVi, formatDateVi, formatPct, todayYmd } from "@/lib/format";
+import { canGuestView, isGuestAccount } from "@/lib/guest-access";
 import type { CfaInspection, MasterDataBundle, QcInspection, SafeUser } from "@/types/qms";
 
 export default function RecordsPage() {
@@ -56,9 +57,14 @@ export default function RecordsPage() {
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then((d) => {
-        setUser(d.user);
-        if (d.user?.role === "SOURCING_VIEWER") {
-          setQualityTab("NG");
+        const u: SafeUser | null = d.user || null;
+        setUser(u);
+        if (isGuestAccount(u)) {
+          const canQcAll = canGuestView(u, "RECORDS_ALL");
+          const canQcOai = canGuestView(u, "RECORDS_OAI");
+          const canCfaTab = canGuestView(u, "RECORDS_CFA");
+          if (canQcOai && !canQcAll) setQualityTab("NG");
+          if (!canQcAll && !canQcOai && canCfaTab) setTab("CFA");
         }
       })
       .catch(() => {});
@@ -267,19 +273,38 @@ export default function RecordsPage() {
   const kpiAvgRft = visibleQcList.length > 0 ? Number((visibleQcList.reduce((s, r) => s + r.rftPct, 0) / visibleQcList.length).toFixed(1)) : 100;
   const kpiReminders = visibleQcList.reduce((s, r) => s + (r.reminders?.length || 0), 0);
 
+  const isGuest = isGuestAccount(user);
+  const guestCanQcAll = canGuestView(user, "RECORDS_ALL");
+  const guestCanQcOai = canGuestView(user, "RECORDS_OAI");
+  const guestCanCfa = canGuestView(user, "RECORDS_CFA");
+  const guestOnlyOai = isGuest && guestCanQcOai && !guestCanQcAll;
+  const allowedTabs: Array<"QC" | "CFA"> = isGuest
+    ? ([
+        ...(guestCanQcAll || guestCanQcOai ? (["QC"] as const) : []),
+        ...(guestCanCfa ? (["CFA"] as const) : []),
+      ] as Array<"QC" | "CFA">)
+    : user?.role === "CLAIMS_MANAGER"
+    ? ["QC"]
+    : ["QC", "CFA"];
+  const canEditQc = !isGuest && (user?.role === "ADMIN" || user?.role === "QA");
+  const canSeePersonFilter =
+    user?.role === "ADMIN" || user?.role === "DIRECTOR" || user?.role === "CLAIMS_MANAGER" || (isGuest && guestCanQcAll);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
             <FolderKanban className="h-6 w-6 text-blue-600" />
-            {user?.role === "SOURCING_VIEWER"
-              ? "Phiếu kiểm vật tư (Anh Oai) — Sourcing"
+            {guestOnlyOai
+              ? "Phiếu kiểm vật tư (Anh Oai) — Khách chỉ xem"
               : "Kho Phiếu kiểm lỗi & Phiếu kiểm hàng"}
           </h1>
             <p className="text-sm text-slate-500">
-              {user?.role === "SOURCING_VIEWER"
-                ? "Chế độ khách chỉ xem (Read-only) — Tách riêng Phiếu OK và Phiếu lỗi để liên hệ nhà cung cấp"
+              {isGuest
+                ? guestOnlyOai
+                  ? "Chế độ khách chỉ xem (Read-only) — Tách riêng Phiếu OK và Phiếu lỗi vật tư anh Oai"
+                  : "Chế độ khách chỉ xem (Read-only) — Xem và tải xuống từng phiếu (.xlsx)"
                 : user?.role === "CLAIMS_MANAGER"
                 ? "Chế độ giám sát & nhắc nhở QA (anh Oai · chị Điệp · chị Hiền · chị Thoa) — Tải từng phiếu & theo dõi KPI"
                 : "Phiếu kiểm chỉ được chỉnh sửa trong vòng 1 ngày (24h) · Hỗ trợ tải xuống từng phiếu (.xlsx)"}
@@ -287,7 +312,7 @@ export default function RecordsPage() {
         </div>
 
         <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
-          {(user?.role === "CLAIMS_MANAGER" || user?.role === "SOURCING_VIEWER" ? (["QC"] as const) : (["QC", "CFA"] as const)).map((t) => (
+          {allowedTabs.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -373,7 +398,7 @@ export default function RecordsPage() {
         </div>
         {tab === "QC" ? (
           <>
-            {(user?.role === "ADMIN" || user?.role === "DIRECTOR" || user?.role === "CLAIMS_MANAGER") && (
+            {canSeePersonFilter && (
               <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)} className="rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-xs font-bold text-[#065f46]">
                 <option value="">Tất cả nhân sự QA</option>
                 {qaPeopleOptions.map((p) => (
@@ -381,7 +406,7 @@ export default function RecordsPage() {
                 ))}
               </select>
             )}
-            {user?.role !== "SOURCING_VIEWER" && (
+            {!guestOnlyOai && (
               <select value={workshopFilter} onChange={(e) => setWorkshopFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
                 <option value="">Tất cả phân xưởng</option>
                 {master?.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -594,7 +619,7 @@ export default function RecordsPage() {
                     </span>
                   )}
                 </div>
-                {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id && !isLocked24h(selectedQc.createdAt))) && (
+                {(canEditQc && (user?.role === "ADMIN" || (selectedQc.createdBy === user?.id && !isLocked24h(selectedQc.createdAt)))) && (
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-[#c2410c] hover:bg-orange-100">
                     <Camera className="h-3.5 w-3.5" />
                     {uploadingPhoto
@@ -617,7 +642,7 @@ export default function RecordsPage() {
                   {selectedQc.photos.map((p) => (
                     <div key={p.id} className="group relative overflow-hidden rounded-xl ring-1 ring-slate-200">
                       <img src={p.dataUrl} alt="evidence" onClick={() => setLightbox(p.dataUrl)} className="h-28 w-full cursor-pointer object-cover hover:opacity-90" />
-                      {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id && !isLocked24h(selectedQc.createdAt))) && (
+                      {(canEditQc && (user?.role === "ADMIN" || (selectedQc.createdBy === user?.id && !isLocked24h(selectedQc.createdAt)))) && (
                         <button
                           type="button"
                           onClick={() => handleRemoveDefectPhoto(p.id)}
@@ -642,7 +667,7 @@ export default function RecordsPage() {
               )}
             </div>
 
-            {(user?.role === "ADMIN" || (user?.role === "QA" && selectedQc.createdBy === user.id)) && (
+            {(canEditQc && (user?.role === "ADMIN" || selectedQc.createdBy === user?.id)) && (
               isLocked24h(selectedQc.createdAt) && user?.role !== "ADMIN" ? (
                 <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
                   <Lock className="h-4 w-4 text-slate-500" />

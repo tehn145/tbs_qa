@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore } from "@/lib/server/store";
 import type { RecycleRecord } from "@/types/qms";
 
@@ -27,7 +27,11 @@ const CreateSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+  if (isGuestSession(session)) {
+    if (!canGuestView(session, "RECYCLING")) {
+      return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem Tổng hợp Tái chế." }, { status: 403 });
+    }
+  } else if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
     return NextResponse.json({ error: "Tài khoản này không thuộc phạm vi báo cáo tái chế." }, { status: 403 });
   }
 
@@ -61,7 +65,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.taskScope !== "QA_THOA_SAMPLE") {
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.taskScope !== "QA_THOA_SAMPLE")) {
     return NextResponse.json({ error: "Chỉ Trần Thị Kim Thoa (QA Mẫu/TP) hoặc Admin được ghi nhận lỗi tái chế." }, { status: 403 });
   }
 

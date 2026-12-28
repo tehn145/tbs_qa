@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import type { SafeUser, SmartAlert } from "@/types/qms";
 import { ROLE_LABELS } from "@/types/qms";
+import { canGuestAccessPath, canGuestView, guestHomePath, isGuestAccount } from "@/lib/guest-access";
 import { formatLiveClockVi } from "@/lib/format";
 import { listOfflineQueue, removeOfflineItem } from "@/lib/offline-db";
 import { IdleSessionGuard } from "@/components/IdleSessionGuard";
@@ -63,28 +64,28 @@ const QA_NAV_LABELS: Record<string, string> = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/overview", label: "Giới thiệu & Mục tiêu 2027", icon: Building2, section: "Thông tin & Sự kiện", check: () => true },
+  { href: "/overview", label: "Giới thiệu & Mục tiêu 2027", icon: Building2, section: "Thông tin & Sự kiện", check: (u) => isGuestAccount(u) ? canGuestView(u, "OVERVIEW") : true },
 
-  { href: "/dashboard", label: "Dashboard Điều hành", icon: LayoutDashboard, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
-  { href: "/rft-realtime", label: "RFT Phân xưởng", icon: Activity, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
-  { href: "/six-sigma", label: "Phân tích 6 Sigma", icon: Gauge, section: "Tổng quan & KPI", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
+  { href: "/dashboard", label: "Dashboard Điều hành", icon: LayoutDashboard, section: "Tổng quan & KPI", check: (u) => isGuestAccount(u) ? canGuestView(u, "DASHBOARD") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
+  { href: "/rft-realtime", label: "RFT Phân xưởng", icon: Activity, section: "Tổng quan & KPI", check: (u) => isGuestAccount(u) ? canGuestView(u, "RFT_REALTIME") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
+  { href: "/six-sigma", label: "Phân tích 6 Sigma", icon: Gauge, section: "Tổng quan & KPI", check: (u) => isGuestAccount(u) ? canGuestView(u, "SIX_SIGMA") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
 
-  { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA" },
-  { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa)) },
-  { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || (u.role === "QA_LAB" && u.taskScope !== "LAB_TAN_CUT") },
-  { href: "/prop65-rsl", label: "Prop 65 · RSL · Cắt liệu", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "CLAIMS_MANAGER" || u.taskScope === "LAB_LONG_PROP65" || u.taskScope === "LAB_TAN_CUT" },
-  { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" },
-  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA" || u.role === "SOURCING_VIEWER" },
-  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
-  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
-  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE" },
+  { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA") },
+  { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa))) },
+  { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "LAB_FLOW") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || (u.role === "QA_LAB" && u.taskScope !== "LAB_TAN_CUT")) },
+  { href: "/prop65-rsl", label: "Prop 65 · RSL · Cắt liệu", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "PROP65_RSL") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "CLAIMS_MANAGER" || u.taskScope === "LAB_LONG_PROP65" || u.taskScope === "LAB_TAN_CUT") },
+  { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "CLAIMS") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER") },
+  { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? (canGuestView(u, "RECORDS_OAI") || canGuestView(u, "RECORDS_ALL") || canGuestView(u, "RECORDS_CFA")) : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA") },
+  { href: "/cap", label: "Quản lý CAP", icon: ClipboardList, section: "Nghiệp vụ QA & LAB", check: (u) => isGuestAccount(u) ? canGuestView(u, "CAP") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
+  { href: "/recycling", label: "Tổng hợp Tái chế", icon: Recycle, section: "Nghiệp vụ QA & LAB", check: (u) => isGuestAccount(u) ? canGuestView(u, "RECYCLING") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE") },
+  { href: "/critical-points", label: "Trọng điểm mã giày", icon: Target, section: "Nghiệp vụ QA & LAB", check: (u) => isGuestAccount(u) ? canGuestView(u, "CRITICAL_POINTS") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.taskScope === "QA_THOA_SAMPLE") },
 
-  { href: "/reports", label: "Báo cáo tổng hợp", icon: FileSpreadsheet, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
-  { href: "/cfa-analytics", label: "Phân tích kiểm hàng", icon: BarChart3, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
-  { href: "/ai-copilot", label: "AI Quality Copilot", icon: Bot, section: "Phân tích chuyên sâu", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
+  { href: "/reports", label: "Báo cáo tổng hợp", icon: FileSpreadsheet, section: "Phân tích chuyên sâu", check: (u) => isGuestAccount(u) ? canGuestView(u, "REPORTS") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
+  { href: "/cfa-analytics", label: "Phân tích kiểm hàng", icon: BarChart3, section: "Phân tích chuyên sâu", check: (u) => isGuestAccount(u) ? canGuestView(u, "CFA_ANALYTICS") : (u.role === "ADMIN" || u.role === "DIRECTOR") },
+  { href: "/ai-copilot", label: "AI Quality Copilot", icon: Bot, section: "Phân tích chuyên sâu", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR") },
 
   { href: "/profile", label: "Hồ sơ & Đổi mật khẩu", icon: KeyRound, section: "Tài khoản & Quản trị", check: () => true },
-  { href: "/admin", label: "Tài khoản & Audit Log", icon: ShieldCheck, section: "Tài khoản & Quản trị", check: (u) => u.role === "ADMIN" || u.role === "DIRECTOR" },
+  { href: "/admin", label: "Tài khoản & Audit Log", icon: ShieldCheck, section: "Tài khoản & Quản trị", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR") },
 ];
 
 export function AppShell({
@@ -119,12 +120,16 @@ export function AppShell({
   const visibleNav = NAV_ITEMS.filter((i) => i.check(user));
   const sections = Array.from(new Set(visibleNav.map((i) => i.section)));
 
-  // Strict per-person route guard: everyone can ONLY access their own assigned workspace (+ /overview & /profile)
+  // Strict per-person route guard: everyone can ONLY access their own assigned workspace (+ /profile)
   useEffect(() => {
+    if (isGuestAccount(user)) {
+      if (!canGuestAccessPath(user, pathname)) {
+        router.replace(guestHomePath(user));
+      }
+      return;
+    }
     if (pathname === "/overview" || pathname === "/profile") return;
-    if (user.role === "SOURCING_VIEWER") {
-      if (!pathname.startsWith("/records")) router.replace("/records");
-    } else if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records", "/prop65-rsl", "/tan-cut"].some((p) => pathname.startsWith(p))) {
+    if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records", "/prop65-rsl", "/tan-cut"].some((p) => pathname.startsWith(p))) {
       router.replace("/claims");
     } else if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") {
       if (user.taskScope === "LAB_TAN_CUT") {
@@ -143,7 +148,7 @@ export function AppShell({
         router.replace("/qc-check");
       }
     }
-  }, [user.role, user.canCfa, pathname, router]);
+  }, [user, pathname, router]);
 
   const refreshAlerts = useCallback(async () => {
     try {
@@ -226,8 +231,9 @@ export function AppShell({
 
   const unresolvedAlerts = alerts.filter((a) => !a.isResolved);
 
-  const mobileNavItems =
-    user.role === "CLAIMS_MANAGER"
+  const mobileNavItems = isGuestAccount(user)
+    ? visibleNav.slice(0, 4).map((i) => ({ href: i.href, label: i.label.split(" ")[0], icon: i.icon }))
+    : user.role === "CLAIMS_MANAGER"
       ? [
           { href: "/claims", label: "Claims", icon: AlertTriangle },
           { href: "/records", label: "Đầu vào", icon: FolderKanban },
@@ -254,7 +260,7 @@ export function AppShell({
           { href: "/six-sigma", label: "6 Sigma", icon: Gauge },
         ];
 
-  const homeHref = "/overview";
+  const homeHref = isGuestAccount(user) ? guestHomePath(user) : "/overview";
 
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-[#e2e8f0] bg-white text-[#0f172a]">
@@ -288,10 +294,14 @@ export function AppShell({
                     displayLabel = LAB_NAV_LABELS[user.taskScope];
                   } else if (item.href === "/qc-check" && user.taskScope && QA_NAV_LABELS[user.taskScope]) {
                     displayLabel = QA_NAV_LABELS[user.taskScope];
+                  } else if (item.href === "/records" && isGuestAccount(user)) {
+                    displayLabel = canGuestView(user, "RECORDS_ALL")
+                      ? "Kho phiếu kiểm (Chỉ xem)"
+                      : canGuestView(user, "RECORDS_OAI")
+                      ? "Phiếu vật tư (Anh Oai)"
+                      : "Phiếu CFA (Chỉ xem)";
                   } else if (item.href === "/records" && user.role === "QA") {
                     displayLabel = "Phiếu của tôi";
-                  } else if (item.href === "/records" && user.role === "SOURCING_VIEWER") {
-                    displayLabel = "Phiếu vật tư (Anh Oai)";
                   } else if (item.href === "/records" && user.role === "CLAIMS_MANAGER") {
                     displayLabel = "Kiểm soát QA (Oai/Điệp/Hiền/Thoa)";
                   }

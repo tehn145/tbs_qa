@@ -44,7 +44,7 @@ export default function CapPage() {
     fetch("/api/master").then((r) => r.json()).then(setMaster).catch(() => {});
   }, []);
 
-  const canWrite = user?.role === "ADMIN" || user?.role === "QA";
+  const canWrite = !user?.isGuest && (user?.role === "ADMIN" || user?.role === "QA");
 
   useEffect(() => {
     load();

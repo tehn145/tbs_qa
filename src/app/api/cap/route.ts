@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, nextDocNo, persistStore, readStore } from "@/lib/server/store";
 import type { CapItem, CapStatus } from "@/types/qms";
 
@@ -27,7 +27,11 @@ const CreateCapSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+  if (isGuestSession(session)) {
+    if (!canGuestView(session, "CAP")) {
+      return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem Quản lý CAP." }, { status: 403 });
+    }
+  } else if (session.role === "CLAIMS_MANAGER" || session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
     return NextResponse.json({ error: "Tài khoản này không thuộc phạm vi theo dõi CAP sản xuất/QA." }, { status: 403 });
   }
 
@@ -56,8 +60,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "QA") {
-    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được tạo hồ sơ CAP (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "QA")) {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được tạo hồ sơ CAP (PGĐ QLCL / Khách ở chế độ xem)." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -114,7 +118,7 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "QA") {
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "QA")) {
     return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được cập nhật trạng thái CAP." }, { status: 403 });
   }
 

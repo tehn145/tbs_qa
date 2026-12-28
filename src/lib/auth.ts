@@ -1,7 +1,9 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import type { ActorSnapshot, SafeUser, TaskScope, UserRecord, UserRole } from "@/types/qms";
+import type { ActorSnapshot, GuestViewKey, SafeUser, TaskScope, UserRecord, UserRole } from "@/types/qms";
+import { canGuestView, getEffectiveGuestViews, guestHomePath, isGuestAccount } from "@/lib/guest-access";
+export { canGuestView, getEffectiveGuestViews, isGuestAccount as isGuestSession };
 
 export const SESSION_COOKIE_NAME = "tbs_qms_session";
 const SESSION_MAX_AGE_SEC = 60 * 45; // 45 minutes inactivity / shift timeout policy
@@ -63,6 +65,8 @@ export interface SessionPayload {
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
+  isGuest?: boolean;
+  guestAllowedViews?: GuestViewKey[];
   avatarUrl?: string;
   exp: number;
 }
@@ -99,8 +103,17 @@ export async function getSessionFromCookies(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (session) {
-    const { ensureCloudStoreLoaded } = await import("@/lib/server/store");
+    const { ensureCloudStoreLoaded, readStore } = await import("@/lib/server/store");
     await ensureCloudStoreLoaded();
+    const liveUser = readStore().users.find((u) => u.id === session.userId);
+    if (!liveUser || !liveUser.isActive) return null;
+    session.role = liveUser.role;
+    session.taskScope = liveUser.taskScope;
+    session.workshopIds = liveUser.workshopIds;
+    session.canCfa = liveUser.canCfa;
+    session.labAccess = liveUser.labAccess;
+    session.isGuest = liveUser.isGuest;
+    session.guestAllowedViews = liveUser.guestAllowedViews;
   }
   return session;
 }
@@ -119,23 +132,25 @@ export function toActorSnapshot(session: SessionPayload): ActorSnapshot {
   };
 }
 
-export function isAdmin(session: Pick<SessionPayload, "role">): boolean {
-  return session.role === "ADMIN";
+export function isAdmin(session: Pick<SessionPayload, "role" | "isGuest">): boolean {
+  return !isGuestAccount(session) && session.role === "ADMIN";
 }
 
-export function isExecutive(session: Pick<SessionPayload, "role">): boolean {
-  return session.role === "ADMIN" || session.role === "DIRECTOR";
+export function isExecutive(session: Pick<SessionPayload, "role" | "isGuest">): boolean {
+  return !isGuestAccount(session) && (session.role === "ADMIN" || session.role === "DIRECTOR");
 }
 
-export function isLabManager(session: Pick<SessionPayload, "role" | "taskScope">): boolean {
-  return session.role === "LAB_MANAGER" || session.taskScope === "LAB_MANAGER";
+export function isLabManager(session: Pick<SessionPayload, "role" | "taskScope" | "isGuest">): boolean {
+  return !isGuestAccount(session) && (session.role === "LAB_MANAGER" || session.taskScope === "LAB_MANAGER");
 }
 
-export function canAccessClaims(session: Pick<SessionPayload, "role">): boolean {
+export function canAccessClaims(session: Pick<SessionPayload, "role" | "isGuest" | "guestAllowedViews">): boolean {
+  if (isGuestAccount(session)) return canGuestView(session, "CLAIMS");
   return session.role === "ADMIN" || session.role === "DIRECTOR" || session.role === "CLAIMS_MANAGER";
 }
 
-export function canReviewInputQa(session: Pick<SessionPayload, "role" | "taskScope">): boolean {
+export function canReviewInputQa(session: Pick<SessionPayload, "role" | "taskScope" | "isGuest">): boolean {
+  if (isGuestAccount(session)) return false;
   return (
     session.role === "ADMIN" ||
     session.role === "DIRECTOR" ||
@@ -144,11 +159,15 @@ export function canReviewInputQa(session: Pick<SessionPayload, "role" | "taskSco
   );
 }
 
-export function canAccessCfa(session: Pick<SessionPayload, "role" | "canCfa">): boolean {
+export function canAccessCfa(session: Pick<SessionPayload, "role" | "canCfa" | "isGuest">): boolean {
+  if (isGuestAccount(session)) return false;
   return session.role === "ADMIN" || session.role === "DIRECTOR" || Boolean(session.canCfa);
 }
 
-export function canAccessLab(session: Pick<SessionPayload, "role" | "labAccess">): boolean {
+export function canAccessLab(session: Pick<SessionPayload, "role" | "labAccess" | "isGuest" | "guestAllowedViews">): boolean {
+  if (isGuestAccount(session)) {
+    return canGuestView(session, "LAB_FLOW") || canGuestView(session, "PROP65_RSL");
+  }
   return (
     session.role === "ADMIN" ||
     session.role === "DIRECTOR" ||
@@ -158,11 +177,13 @@ export function canAccessLab(session: Pick<SessionPayload, "role" | "labAccess">
   );
 }
 
-export function canReportQa(session: Pick<SessionPayload, "role">): boolean {
+export function canReportQa(session: Pick<SessionPayload, "role" | "isGuest">): boolean {
+  if (isGuestAccount(session)) return false;
   return session.role === "ADMIN" || session.role === "QA";
 }
 
 export function canAccessWorkshop(session: SessionPayload, workshopId: string): boolean {
+  if (isGuestAccount(session)) return false;
   if (session.role === "ADMIN" || session.role === "DIRECTOR") return true;
   if (session.role === "QA" && session.workshopIds.length > 0) {
     return session.workshopIds.includes(workshopId);
@@ -170,7 +191,11 @@ export function canAccessWorkshop(session: SessionPayload, workshopId: string): 
   return false;
 }
 
-export function defaultHomePath(user: Pick<SessionPayload, "role">): string {
-  if (user.role === "SOURCING_VIEWER") return "/records";
+export function defaultHomePath(
+  user: Pick<SessionPayload, "role" | "isGuest" | "guestAllowedViews">
+): string {
+  if (isGuestAccount(user)) {
+    return guestHomePath(user);
+  }
   return "/overview";
 }

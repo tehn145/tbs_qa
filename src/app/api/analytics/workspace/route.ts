@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canAccessClaims, canAccessLab, canReviewInputQa, getSessionFromCookies, isExecutive } from "@/lib/auth";
+import { canAccessClaims, canAccessLab, canGuestView, canReviewInputQa, getSessionFromCookies, isExecutive, isGuestSession } from "@/lib/auth";
 import { computeUserKpiStats } from "@/lib/server/kpi";
 import { readStore } from "@/lib/server/store";
 
@@ -38,8 +38,9 @@ export async function GET(req: Request) {
   const weekStart = getMondayOfCurrentWeek();
 
   const exec = isExecutive(session);
-  const canSeeAllQa = exec || canReviewInputQa(session);
-  const canSeeOwnQa = session.role === "QA";
+  const guest = isGuestSession(session);
+  const canSeeAllQa = exec || canReviewInputQa(session) || canGuestView(session, "DASHBOARD") || canGuestView(session, "RECORDS_ALL");
+  const canSeeOwnQa = !guest && session.role === "QA";
   const canSeeLab = exec || canAccessLab(session);
   const canSeeClaims = exec || canAccessClaims(session);
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canAccessClaims, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canAccessClaims, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 import type { QualityClaim } from "@/types/qms";
 
@@ -128,8 +128,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || !canAccessClaims(session)) {
-    return NextResponse.json({ error: "Chỉ Trần Hoài Bảo (Claims) hoặc Admin được tạo hồ sơ Claim (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
+  if (isGuestSession(session) || session.role === "DIRECTOR" || !canAccessClaims(session)) {
+    return NextResponse.json({ error: "Chỉ Trần Hoài Bảo (Claims) hoặc Admin được tạo hồ sơ Claim (PGĐ QLCL / Khách ở chế độ xem)." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -177,7 +177,7 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || !canAccessClaims(session)) {
+  if (isGuestSession(session) || session.role === "DIRECTOR" || !canAccessClaims(session)) {
     return NextResponse.json({ error: "Chỉ Trần Hoài Bảo (Claims) hoặc Admin được cập nhật Claim / tỷ giá." }, { status: 403 });
   }
 

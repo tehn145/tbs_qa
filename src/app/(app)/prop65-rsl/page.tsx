@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isGuestAccount } from "@/lib/guest-access";
 import {
   Download,
   FileSpreadsheet,
@@ -39,9 +40,10 @@ export default function Prop65RslPage() {
     note: "",
   });
 
-  const isTanOnlyUser = me?.taskScope === "LAB_TAN_CUT" || me?.role === "CLAIMS_MANAGER";
-  const canWriteProp65 = me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_LONG_PROP65";
-  const canWriteTan = me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_TAN_CUT";
+  const isGuest = isGuestAccount(me);
+  const isTanOnlyUser = !isGuest && (me?.taskScope === "LAB_TAN_CUT" || me?.role === "CLAIMS_MANAGER");
+  const canWriteProp65 = !isGuest && (me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_LONG_PROP65");
+  const canWriteTan = !isGuest && (me?.role === "ADMIN" || me?.role === "LAB_MANAGER" || me?.taskScope === "LAB_TAN_CUT");
   const canWrite = tab === "TAN_CUT" ? canWriteTan : canWriteProp65;
 
   const load = useCallback(async (roleOverride?: string) => {

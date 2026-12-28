@@ -53,7 +53,7 @@ export default function CriticalPointsPage() {
     }
   };
 
-  const canEdit = user?.role === "ADMIN" || user?.role === "QA";
+  const canEdit = !user?.isGuest && (user?.role === "ADMIN" || user?.role === "QA");
 
   return (
     <div className="space-y-5">

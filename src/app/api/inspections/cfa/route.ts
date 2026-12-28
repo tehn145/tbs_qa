@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { calculateAqlPlan, evaluateCfaResult } from "@/lib/aql-calculator";
-import { canAccessCfa, getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canAccessCfa, canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, nextDocNo, persistStore, readStore } from "@/lib/server/store";
 import type { CfaInspection } from "@/types/qms";
 
@@ -63,6 +63,9 @@ export async function GET(req: Request) {
   const styleCode = url.searchParams.get("styleCode");
   const resultFilter = url.searchParams.get("result");
 
+  if (isGuestSession(session) && !canGuestView(session, "RECORDS_CFA") && !canGuestView(session, "CFA_ANALYTICS")) {
+    return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem phiếu kiểm hàng CFA." }, { status: 403 });
+  }
   const state = readStore();
   let list = state.cfaInspections.filter((c) => !c.isDeleted);
   if (fromDate) list = list.filter((c) => c.inspectionDate >= fromDate);
@@ -78,7 +81,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || !canAccessCfa(session)) {
+  if (isGuestSession(session) || session.role === "DIRECTOR" || !canAccessCfa(session)) {
     return NextResponse.json({ error: "Chỉ nhân sự phụ trách CFA (Trần Kim Thoa) hoặc Admin mới được lập phiếu CFA." }, { status: 403 });
   }
 

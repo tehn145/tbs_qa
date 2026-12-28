@@ -52,6 +52,8 @@ export async function POST(req: Request) {
       workshopIds: user.workshopIds,
       canCfa: user.canCfa,
       labAccess: user.labAccess,
+      isGuest: user.isGuest,
+      guestAllowedViews: user.guestAllowedViews,
       avatarUrl: user.avatarUrl,
     });
 
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
 
     const res = NextResponse.json({
       user: toSafeUser(user),
-      redirectTo: defaultHomePath({ role: user.role }),
+      redirectTo: defaultHomePath({ role: user.role, isGuest: user.isGuest, guestAllowedViews: user.guestAllowedViews }),
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,

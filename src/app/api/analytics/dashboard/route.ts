@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
-import { canReviewInputQa, getSessionFromCookies, isExecutive } from "@/lib/auth";
+import { canGuestView, canReviewInputQa, getSessionFromCookies, isExecutive } from "@/lib/auth";
 import { buildDashboardAnalytics } from "@/lib/server/analytics";
 import { readStore } from "@/lib/server/store";
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!isExecutive(session) && !canReviewInputQa(session)) {
+  const guestAllowed =
+    canGuestView(session, "DASHBOARD") ||
+    canGuestView(session, "SIX_SIGMA") ||
+    canGuestView(session, "REPORTS");
+  if (!isExecutive(session) && !canReviewInputQa(session) && !guestAllowed) {
     return NextResponse.json({ error: "Dashboard điều hành dành cho Admin, Ban Giám đốc và Quản lý Claims/QA." }, { status: 403 });
   }
 

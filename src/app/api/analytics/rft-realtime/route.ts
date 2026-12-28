@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { getSessionFromCookies } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession } from "@/lib/auth";
 import { todayYmd } from "@/lib/format";
 import { readStore } from "@/lib/server/store";
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (isGuestSession(session) && !canGuestView(session, "RFT_REALTIME")) {
+    return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem RFT Phân xưởng." }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const date = url.searchParams.get("date") || todayYmd();

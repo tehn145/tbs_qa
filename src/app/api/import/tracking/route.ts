@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, nextDocNo, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 import type {
   ClaimStatus,
@@ -261,8 +261,8 @@ function parseDefectsText(
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
-    return NextResponse.json({ error: "Tài khoản quản lý/PGĐ ở chế độ xem (Read-only)." }, { status: 403 });
+  if (isGuestSession(session) || session.role === "DIRECTOR" || session.role === "LAB_MANAGER") {
+    return NextResponse.json({ error: "Tài khoản quản lý/PGĐ/Khách ở chế độ xem (Read-only)." }, { status: 403 });
   }
 
   const formData = await req.formData();

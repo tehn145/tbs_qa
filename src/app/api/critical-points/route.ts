@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore, recordEditDiff } from "@/lib/server/store";
 import type { StyleCriticalPoint } from "@/types/qms";
 
@@ -18,6 +18,9 @@ const CreateSchema = z.object({
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (isGuestSession(session) && !canGuestView(session, "CRITICAL_POINTS")) {
+    return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem Trọng điểm mã giày." }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const styleCode = url.searchParams.get("styleCode")?.trim().toLowerCase();
@@ -37,8 +40,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "QA") {
-    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được thêm trọng điểm mã giày (PGĐ QLCL ở chế độ xem)." }, { status: 403 });
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "QA")) {
+    return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được thêm trọng điểm mã giày (PGĐ QLCL / Khách ở chế độ xem)." }, { status: 403 });
   }
 
   const body = await req.json();
@@ -87,7 +90,7 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "QA") {
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "QA")) {
     return NextResponse.json({ error: "Chỉ nhân viên QA hoặc Admin được cập nhật trọng điểm mã giày." }, { status: 403 });
   }
 

@@ -74,7 +74,7 @@ export default function ClaimsPage() {
     load();
   }, [load]);
 
-  const canManage = user?.role === "ADMIN" || user?.role === "CLAIMS_MANAGER";
+  const canManage = !user?.isGuest && (user?.role === "ADMIN" || user?.role === "CLAIMS_MANAGER");
   const visibleItems = items.filter((c) => (claimTab === "DISMISSED" ? Boolean(c.isDismissed) : !c.isDismissed));
   const activeCount = items.filter((c) => !c.isDismissed).length;
   const dismissedCount = items.filter((c) => Boolean(c.isDismissed)).length;

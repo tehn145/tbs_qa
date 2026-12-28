@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromCookies, toActorSnapshot } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession, toActorSnapshot } from "@/lib/auth";
 import { appendAuditLog, persistStore, readStore, recordEditDiff, waitForCloudFlush } from "@/lib/server/store";
 import { uploadPhotoToGDrive } from "@/lib/server/gdrive";
 
@@ -27,20 +27,24 @@ const INPUT_TEAM_IDS = new Set(["u-diep", "u-hien", "u-oai", "u-thoa"]);
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role === "LAB_MANAGER" || session.role === "QA_LAB") {
+  if (!isGuestSession(session) && (session.role === "LAB_MANAGER" || session.role === "QA_LAB")) {
     return NextResponse.json({ error: "Nhân sự LAB không thuộc phạm vi xem phiếu kiểm QA." }, { status: 403 });
   }
   const { id } = await context.params;
   const state = readStore();
   const record = state.qcInspections.find((r) => r.id === id && !r.isDeleted);
   if (!record) return NextResponse.json({ error: "Không tìm thấy phiếu QC" }, { status: 404 });
-  if (session.role === "QA" && record.createdBy !== session.userId) {
+  if (isGuestSession(session)) {
+    if (canGuestView(session, "RECORDS_ALL")) {
+      // Allowed to view all QA records (read-only)
+    } else if (canGuestView(session, "RECORDS_OAI") && record.createdBy === "u-oai") {
+      // Allowed to view Anh Oai's material inspections (read-only)
+    } else {
+      return NextResponse.json({ error: "Tài khoản Khách không được cấp quyền xem phiếu kiểm này." }, { status: 403 });
+    }
+  } else if (session.role === "QA" && record.createdBy !== session.userId) {
     return NextResponse.json({ error: "Nhân viên QA chỉ được xem phiếu do chính mình lập." }, { status: 403 });
-  }
-  if (session.role === "SOURCING_VIEWER" && record.createdBy !== "u-oai") {
-    return NextResponse.json({ error: "Tài khoản Sourcing chỉ được xem phiếu vật tư của anh Oai." }, { status: 403 });
-  }
-  if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(record.createdBy)) {
+  } else if (session.role === "CLAIMS_MANAGER" && !INPUT_TEAM_IDS.has(record.createdBy)) {
     return NextResponse.json({ error: "Chỉ được xem các phiếu của anh Oai, chị Điệp, chị Hiền và chị Thoa." }, { status: 403 });
   }
   return NextResponse.json({ record });
@@ -49,7 +53,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (session.role !== "ADMIN" && session.role !== "QA") {
+  if (isGuestSession(session) || (session.role !== "ADMIN" && session.role !== "QA")) {
     return NextResponse.json({ error: "Không có quyền chỉnh sửa báo cáo QA." }, { status: 403 });
   }
 

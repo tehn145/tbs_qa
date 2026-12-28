@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { getSessionFromCookies } from "@/lib/auth";
+import { canGuestView, getSessionFromCookies, isGuestSession } from "@/lib/auth";
 import { readStore } from "@/lib/server/store";
 
 export async function GET() {
   const session = await getSessionFromCookies();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  if (isGuestSession(session) && !canGuestView(session, "CFA_ANALYTICS")) {
+    return NextResponse.json({ error: "Tài khoản Khách chưa được cấp quyền xem Phân tích kiểm hàng CFA." }, { status: 403 });
+  }
 
   const state = readStore();
   const cfas = state.cfaInspections.filter((c) => !c.isDeleted);
