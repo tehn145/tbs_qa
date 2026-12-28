@@ -56,7 +56,7 @@ export async function GET() {
   state.users.forEach((u, i) => {
     const k = computeUserKpiStats(state, u);
     const r = ws.addRow([
-      u.employeeCode,
+      u.employeeCode || (u.isGuest ? "GUEST" : ""),
       u.fullName,
       ROLE_LABELS[u.role],
       u.title || "",

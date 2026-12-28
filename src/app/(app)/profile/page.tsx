@@ -100,7 +100,7 @@ export default function ProfilePage() {
           <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#64748b]">Mã nhân viên</span>
-              <span className="font-mono font-bold text-[#0f172a]">{user?.employeeCode || "—"}</span>
+              <span className="font-mono font-bold text-[#0f172a]">{user?.employeeCode || (user?.isGuest ? "Khách (Guest)" : "—")}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1 text-[#64748b]">

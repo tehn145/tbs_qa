@@ -72,6 +72,8 @@ export interface UserRecord {
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
+  isGuest?: boolean;
+  permissionsCustomizedAt?: string | null;
   avatarUrl?: string;
   isActive: boolean;
   lastLoginAt?: string | null;
@@ -89,6 +91,8 @@ export interface SafeUser {
   workshopIds: string[];
   canCfa?: boolean;
   labAccess?: boolean;
+  isGuest?: boolean;
+  permissionsCustomizedAt?: string | null;
   avatarUrl?: string;
   isActive: boolean;
   passwordChangedAt?: string | null;
@@ -470,6 +474,7 @@ export interface AuditLogEntry {
   action:
     | "CREATE"
     | "UPDATE"
+    | "DELETE"
     | "SOFT_DELETE"
     | "LOGIN"
     | "LOGOUT"

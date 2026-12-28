@@ -50,6 +50,9 @@ export interface QmsDatabaseState {
   labTests: LabTestRecord[];
   smartAlerts: SmartAlert[];
   auditLogs: AuditLogEntry[];
+  defaultPasswordEnc?: string;
+  defaultPasswordUpdatedAt?: string | null;
+  deletedUserIds?: string[];
 }
 
 function ymdOffset(daysAgo: number): string {

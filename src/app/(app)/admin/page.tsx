@@ -1,10 +1,66 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Eye, EyeOff, History, KeyRound, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Download, Edit3, Eye, EyeOff, History, KeyRound, Plus, RotateCcw, Settings, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateTimeVi, formatPct } from "@/lib/format";
-import type { AuditLogEntry, MasterDataBundle, SafeUser, UserRole } from "@/types/qms";
-import { ROLE_LABELS } from "@/types/qms";
+import type { AuditLogEntry, MasterDataBundle, SafeUser, TaskScope, UserRole } from "@/types/qms";
+import { ROLE_LABELS, TASK_SCOPE_LABELS } from "@/types/qms";
+
+function getRolePreset(role: UserRole): {
+  taskScope: string;
+  workshopIds: string[];
+  canCfa: boolean;
+  labAccess: boolean;
+  isGuest?: boolean;
+} {
+  switch (role) {
+    case "ADMIN":
+      return { taskScope: "ADMIN_ALL", workshopIds: [], canCfa: true, labAccess: true };
+    case "DIRECTOR":
+      return { taskScope: "DIRECTOR_VIEW", workshopIds: [], canCfa: true, labAccess: true };
+    case "LAB_MANAGER":
+      return { taskScope: "LAB_MANAGER", workshopIds: [], canCfa: false, labAccess: true };
+    case "CLAIMS_MANAGER":
+      return { taskScope: "CLAIMS_AND_INPUT_REVIEW", workshopIds: ["ws-input", "ws-cut", "ws-print"], canCfa: false, labAccess: false };
+    case "SOURCING_VIEWER":
+      return { taskScope: "SOURCING_OAI_VIEWER", workshopIds: ["ws-input"], canCfa: false, labAccess: false, isGuest: true };
+    case "QA_LAB":
+      return { taskScope: "LAB_UYEN_31_SLIP", workshopIds: [], canCfa: false, labAccess: true };
+    case "QA":
+    default:
+      return { taskScope: "QA_OAI_MATERIAL", workshopIds: ["ws-input"], canCfa: false, labAccess: false };
+  }
+}
+
+function TaskScopeOptions() {
+  return (
+    <>
+      <option value="">-- Mặc định theo vai trò --</option>
+      <optgroup label="Quản trị & Điều hành">
+        <option value="ADMIN_ALL">Admin — Toàn quyền hệ thống &amp; Audit Log</option>
+        <option value="DIRECTOR_VIEW">PGĐ QLCL — Toàn quyền xem điều hành (Read-only)</option>
+      </optgroup>
+      <optgroup label="Bộ phận QA & Khách">
+        <option value="QA_OAI_MATERIAL">QA Vật tư đầu vào (Oai): Da / PU / Mesh</option>
+        <option value="QA_DIEP_STOCK">QA Chi tiết (Điệp): Chặt / In / Ép / Thêu</option>
+        <option value="QA_HIEN_CFM">QA Giày CFM (Hiền): Conform E01–E09</option>
+        <option value="QA_THOA_SAMPLE">QA Mẫu (Thoa): May / Đế / Gò / Thành phẩm</option>
+        <option value="CLAIMS_AND_INPUT_REVIEW">Claims &amp; Giám sát / Nhắc nhở QA</option>
+        <option value="SOURCING_OAI_VIEWER">Khách Sourcing (Chỉ xem phiếu Anh Oai)</option>
+      </optgroup>
+      <optgroup label="Phòng LAB (3.1 & 3.2)">
+        <option value="LAB_MANAGER">Trưởng phòng LAB (Full sửa / lùi bước / xóa)</option>
+        <option value="LAB_HAI_MERRELL">LAB Bước 1 — Merrell</option>
+        <option value="LAB_HANG_CAT_SAUCONY">LAB Bước 1 — CAT / Merrell</option>
+        <option value="LAB_HIEU_SKU">LAB Bước 2 — Tiến hành test</option>
+        <option value="LAB_UYEN_31_SLIP">LAB Bước 3 — 3.1 &amp; Slip</option>
+        <option value="LAB_HA_COMPOUND_34">LAB Bước 3 — Compounds 3.1 / Đế 3.4 / In Ép</option>
+        <option value="LAB_LONG_PROP65">LAB Bước 3 — 3.2 &amp; Prop 65 / RSL</option>
+        <option value="LAB_TAN_CUT">Cắt liệu (Tân — ngoài luồng 3 bước)</option>
+      </optgroup>
+    </>
+  );
+}
 
 interface UserWithStats extends SafeUser {
   stats: {
@@ -187,7 +243,17 @@ export default function AdminPage() {
     }
   };
 
+  const [defaultPwdInfo, setDefaultPwdInfo] = useState<{ isCustom: boolean; updatedAt: string | null }>({
+    isCustom: false,
+    updatedAt: null,
+  });
+  const [bulkPass, setBulkPass] = useState("");
+  const [showBulkPass, setShowBulkPass] = useState(false);
+  const [bulkIncludeSelf, setBulkIncludeSelf] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   const [newUser, setNewUser] = useState({
+    isGuest: false,
     employeeCode: "",
     fullName: "",
     title: "",
@@ -195,32 +261,83 @@ export default function AdminPage() {
     password: "",
     role: "QA" as UserRole,
     taskScope: "QA_OAI_MATERIAL",
+    workshopIds: ["ws-input"] as string[],
     canCfa: false,
     labAccess: false,
+    isActive: true,
   });
+  const [showNewPass, setShowNewPass] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [feedbackTone, setFeedbackTone] = useState<"ok" | "err">("ok");
   const [revealedPass, setRevealedPass] = useState<Record<string, string>>({});
 
-  const changeUserPasswordDirect = async (u: UserWithStats) => {
-    const nextPass = window.prompt(`Nhập mật khẩu mới cho ${u.fullName} (tối thiểu 6 ký tự):`, "");
-    if (nextPass === null) return;
-    if (nextPass.trim().length < 6) {
-      setFeedback("Mật khẩu mới phải từ 6 ký tự trở lên.");
+  // Edit user & permissions modal
+  const [editingUser, setEditingUser] = useState<UserWithStats | null>(null);
+  const [editForm, setEditForm] = useState({
+    isGuest: false,
+    employeeCode: "",
+    fullName: "",
+    email: "",
+    title: "",
+    role: "QA" as UserRole,
+    taskScope: "",
+    workshopIds: [] as string[],
+    canCfa: false,
+    labAccess: false,
+    isActive: true,
+  });
+  const [editBusy, setEditBusy] = useState(false);
+
+  const notify = (text: string, tone: "ok" | "err" = "ok") => {
+    setFeedbackTone(tone);
+    setFeedback(text);
+  };
+
+  const applyDefaultPasswordAll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextPass = bulkPass.trim();
+    if (nextPass.length < 6) {
+      notify("Mật khẩu mặc định mới phải từ 6 ký tự trở lên.", "err");
       return;
     }
-    const res = await fetch("/api/admin/users", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: u.id, action: "SET_PASSWORD", newPassword: nextPass.trim() }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setFeedback(json.error || "Không thể đổi mật khẩu.");
+    const targetCount = bulkIncludeSelf ? users.length : Math.max(0, users.length - 1);
+    const scopeText = bulkIncludeSelf
+      ? `TOÀN BỘ ${targetCount} tài khoản (kể cả Admin đang đăng nhập)`
+      : `${targetCount} tài khoản (giữ nguyên mật khẩu Admin đang đăng nhập)`;
+    if (
+      !window.confirm(
+        `Áp dụng mật khẩu mặc định mới cho ${scopeText}?\nMọi tài khoản mới tạo sau này cũng sẽ dùng mật khẩu mặc định này khi để trống ô mật khẩu.`
+      )
+    ) {
       return;
     }
-    setRevealedPass((prev) => ({ ...prev, [u.id]: json.password || nextPass.trim() }));
-    setFeedback(`Đã đổi mật khẩu trực tiếp cho ${u.fullName}!`);
-    loadAll(me?.role);
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SET_DEFAULT_PASSWORD_ALL",
+          newPassword: nextPass,
+          includeSelf: bulkIncludeSelf,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notify(json.error || "Không thể áp dụng mật khẩu mặc định mới.", "err");
+        return;
+      }
+      setBulkPass("");
+      setRevealedPass({});
+      notify(
+        `Đã cập nhật mật khẩu mặc định mới và áp dụng cho ${json.updatedCount} tài khoản${json.skippedSelf ? " (giữ nguyên Admin đang đăng nhập)" : ""}!`
+      );
+      loadAll(me?.role);
+    } catch {
+      notify("Lỗi kết nối khi cập nhật mật khẩu mặc định.", "err");
+    } finally {
+      setBulkBusy(false);
+    }
   };
 
   const revealPassword = async (u: UserWithStats) => {
@@ -235,7 +352,7 @@ export default function AdminPage() {
     const res = await fetch(`/api/admin/users/password?userId=${encodeURIComponent(u.id)}`);
     const json = await res.json();
     if (!res.ok) {
-      setFeedback(json.error || "Không thể xem mật khẩu.");
+      notify(json.error || "Không thể xem mật khẩu.", "err");
       return;
     }
     setRevealedPass((prev) => ({ ...prev, [u.id]: json.password }));
@@ -243,7 +360,7 @@ export default function AdminPage() {
   };
 
   const resetToDefaultPassword = async (u: UserWithStats) => {
-    if (!window.confirm(`Đặt lại mật khẩu gốc (Tbs@2026) cho tài khoản ${u.fullName}?`)) return;
+    if (!window.confirm(`Đặt lại tài khoản ${u.fullName} về mật khẩu mặc định hiện tại của hệ thống?`)) return;
     const res = await fetch("/api/admin/users", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -251,17 +368,84 @@ export default function AdminPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setFeedback(json.error || "Không thể đặt lại mật khẩu.");
+      notify(json.error || "Không thể đặt lại mật khẩu.", "err");
       return;
     }
-    setRevealedPass((prev) => ({ ...prev, [u.id]: json.resetTo || "Tbs@2026" }));
-    setFeedback(`Đã khôi phục mật khẩu gốc (${json.resetTo || "Tbs@2026"}) cho ${u.fullName}!`);
+    setRevealedPass((prev) => ({ ...prev, [u.id]: json.resetTo }));
+    notify(`Đã đặt lại mật khẩu mặc định hiện tại cho ${u.fullName}!`);
+    loadAll(me?.role);
+  };
+
+  const openEditUser = (u: UserWithStats) => {
+    setEditingUser(u);
+    setEditForm({
+      isGuest: Boolean(u.isGuest || !u.employeeCode),
+      employeeCode: u.employeeCode || "",
+      fullName: u.fullName,
+      email: u.email,
+      title: u.title || "",
+      role: u.role,
+      taskScope: u.taskScope || "",
+      workshopIds: Array.isArray(u.workshopIds) ? [...u.workshopIds] : [],
+      canCfa: Boolean(u.canCfa),
+      labAccess: Boolean(u.labAccess),
+      isActive: u.isActive,
+    });
+  };
+
+  const saveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEditBusy(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editingUser.id, ...editForm }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notify(json.error || "Không thể cập nhật tài khoản.", "err");
+        return;
+      }
+      setEditingUser(null);
+      notify(`Đã cập nhật phân quyền & thông tin cho ${editForm.fullName}!`);
+      loadAll(me?.role);
+    } catch {
+      notify("Lỗi kết nối khi lưu phân quyền.", "err");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const deleteUser = async (u: UserWithStats) => {
+    if (
+      !window.confirm(
+        `Xóa vĩnh viễn tài khoản "${u.fullName}" (${u.email})?\nCác phiếu kiểm QA / LAB cũ do tài khoản này tạo vẫn được giữ nguyên lịch sử.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/admin/users?id=${encodeURIComponent(u.id)}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      notify(json.error || "Không thể xóa tài khoản.", "err");
+      return;
+    }
+    if (editingUser?.id === u.id) setEditingUser(null);
+    notify(`Đã xóa tài khoản ${u.fullName} (${u.email}).`);
     loadAll(me?.role);
   };
 
   const loadAll = useCallback(async (role?: UserRole) => {
     const [uRes, mRes] = await Promise.all([fetch("/api/admin/users"), fetch("/api/master")]);
-    if (uRes.ok) setUsers((await uRes.json()).users || []);
+    if (uRes.ok) {
+      const uJson = await uRes.json();
+      setUsers(uJson.users || []);
+      if (uJson.defaultPasswordInfo) setDefaultPwdInfo(uJson.defaultPasswordInfo);
+    }
     if (mRes.ok) setMaster(await mRes.json());
     if (role === "ADMIN") {
       const lRes = await fetch(`/api/admin/audit-logs?actorId=${actorFilter}`);
@@ -287,7 +471,30 @@ export default function AdminPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: u.id, isActive: !u.isActive }),
     });
-    if (res.ok) loadAll(me?.role);
+    const json = await res.json();
+    if (!res.ok) {
+      notify(json.error || "Không thể đổi trạng thái tài khoản.", "err");
+      return;
+    }
+    loadAll(me?.role);
+  };
+
+  const toggleWorkshopInNew = (wsId: string) => {
+    setNewUser((prev) => ({
+      ...prev,
+      workshopIds: prev.workshopIds.includes(wsId)
+        ? prev.workshopIds.filter((x) => x !== wsId)
+        : [...prev.workshopIds, wsId],
+    }));
+  };
+
+  const toggleWorkshopInEdit = (wsId: string) => {
+    setEditForm((prev) => ({
+      ...prev,
+      workshopIds: prev.workshopIds.includes(wsId)
+        ? prev.workshopIds.filter((x) => x !== wsId)
+        : [...prev.workshopIds, wsId],
+    }));
   };
 
   const createUser = async (e: React.FormEvent) => {
@@ -300,10 +507,11 @@ export default function AdminPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setFeedback(json.error || "Không tạo được tài khoản");
+      notify(json.error || "Không tạo được tài khoản", "err");
       return;
     }
     setNewUser({
+      isGuest: false,
       employeeCode: "",
       fullName: "",
       title: "",
@@ -311,10 +519,16 @@ export default function AdminPage() {
       password: "",
       role: "QA",
       taskScope: "QA_OAI_MATERIAL",
+      workshopIds: ["ws-input"],
       canCfa: false,
       labAccess: false,
+      isActive: true,
     });
-    setFeedback("Đã cấp phát tài khoản mới thành công!");
+    notify(
+      json.usedDefaultPassword
+        ? "Đã cấp phát tài khoản mới thành công (dùng mật khẩu mặc định hiện tại)!"
+        : "Đã cấp phát tài khoản mới thành công!"
+    );
     loadAll(me?.role);
   };
 
@@ -355,151 +569,351 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {feedback && <div className="rounded-xl border border-[#008744]/25 bg-[#ecfdf5] px-4 py-2.5 text-xs font-semibold text-[#065f46]">{feedback}</div>}
+      {feedback && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            feedbackTone === "err"
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-[#008744]/25 bg-[#ecfdf5] text-[#065f46]"
+          }`}
+        >
+          <span>{feedback}</span>
+          <button type="button" onClick={() => setFeedback("")} className="opacity-70 hover:opacity-100">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {tab === "USERS" && (
         <div className="space-y-4">
           {isAdmin && (
-            <form onSubmit={createUser} className="space-y-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
-              <div className="text-xs font-extrabold text-[#0f172a]">Thêm nhân sự &amp; Cấp quyền theo vị trí</div>
-              <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-                <input required placeholder="Mã NV (QA-005)" value={newUser.employeeCode} onChange={(e) => setNewUser({ ...newUser, employeeCode: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase" />
-                <input required placeholder="Họ và tên" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-                <input required type="email" placeholder="Email nội bộ" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-                <input required type="password" placeholder="Mật khẩu (≥6)" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-                <select
-                  value={newUser.role}
-                  onChange={(e) => {
-                    const role = e.target.value as UserRole;
-                    setNewUser({
-                      ...newUser,
-                      role,
-                      labAccess: role === "QA_LAB" || role === "LAB_MANAGER" || role === "ADMIN",
-                      taskScope:
-                        role === "QA"
-                          ? "QA_OAI_MATERIAL"
-                          : role === "QA_LAB"
-                          ? "LAB_UYEN_31_SLIP"
-                          : role === "LAB_MANAGER"
-                          ? "LAB_MANAGER"
-                          : role === "CLAIMS_MANAGER"
-                          ? "CLAIMS_AND_INPUT_REVIEW"
-                          : "",
-                    });
-                  }}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
-                >
-                  <option value="QA">Nhân viên QA</option>
-                  <option value="QA_LAB">Nhân viên LAB</option>
-                  <option value="LAB_MANAGER">Trưởng phòng LAB</option>
-                  <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
-                  <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
-                  <option value="DIRECTOR">PGĐ QLCL</option>
-                  <option value="ADMIN">Admin</option>
-                </select>
-                <select
-                  value={newUser.taskScope}
-                  onChange={(e) => setNewUser({ ...newUser, taskScope: e.target.value })}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
-                  title="Vị trí / Phạm vi công việc"
-                >
-                  <option value="">-- Mặc định theo vai trò --</option>
-                  <optgroup label="Bộ phận QA">
-                    <option value="QA_OAI_MATERIAL">QA Vật tư (Da/PU/Mesh)</option>
-                    <option value="QA_DIEP_DETAIL">QA Chi tiết (Chặt/In/Ép/Thêu)</option>
-                    <option value="QA_HIEN_CFM">QA Giày CFM (Conform)</option>
-                    <option value="QA_THOA_SAMPLE">QA Mẫu / Mũ / Đế / Gò / TP</option>
-                    <option value="CLAIMS_AND_INPUT_REVIEW">Claims &amp; Giám sát QA</option>
-                    <option value="SOURCING_OAI_VIEWER">Khách Sourcing (Chỉ xem Anh Oai)</option>
-                  </optgroup>
-                  <optgroup label="Phòng LAB (3.1 & 3.2)">
-                    <option value="LAB_MANAGER">Trưởng phòng LAB (Full sửa/lùi bước)</option>
-                    <option value="LAB_HAI_MERRELL">LAB Bước 1 — Merrell</option>
-                    <option value="LAB_HANG_CAT_SAUCONY">LAB Bước 1 — CAT / Merrell</option>
-                    <option value="LAB_HIEU_SKU">LAB Bước 2 — Tiến hành test</option>
-                    <option value="LAB_UYEN_31_SLIP">LAB Bước 3 — 3.1 &amp; Slip</option>
-                    <option value="LAB_HA_COMPOUND_34">LAB Bước 3 — 3.1/3.4/In Ép</option>
-                    <option value="LAB_LONG_PROP65">LAB Bước 3 — 3.2 &amp; Prop 65/RSL</option>
-                    <option value="LAB_TAN_CUT">Cắt liệu (Tân)</option>
-                  </optgroup>
-                </select>
-              </div>
+            <form
+              onSubmit={applyDefaultPasswordAll}
+              className="rounded-2xl border border-[#ea580c]/30 bg-orange-50/40 p-4 shadow-xs"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#9a3412]">
+                    <KeyRound className="h-4 w-4 text-[#ea580c]" />
+                    Mật khẩu mặc định hệ thống — Áp dụng cho toàn bộ tài khoản
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    Đặt 1 mật khẩu mặc định mới dùng chung (đã bỏ chức năng đổi mật khẩu riêng từng người). Tài khoản mới tạo để trống ô mật khẩu sẽ tự dùng mật khẩu mặc định này.
+                  </p>
+                </div>
+                <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#9a3412] ring-1 ring-[#ea580c]/25">
+                  {defaultPwdInfo.isCustom && defaultPwdInfo.updatedAt
+                    ? `Đã đổi mặc định lúc ${formatDateTimeVi(defaultPwdInfo.updatedAt)}`
+                    : "Đang dùng mật khẩu gốc hệ thống"}
+                </span>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                <div className="relative w-full sm:w-64">
                   <input
-                    placeholder="Chức danh hiển thị (tùy chọn)"
+                    type={showBulkPass ? "text" : "password"}
+                    placeholder="Nhập mật khẩu mặc định mới (≥6 ký tự)"
+                    value={bulkPass}
+                    onChange={(e) => setBulkPass(e.target.value)}
+                    className="w-full rounded-xl border border-orange-200 bg-white py-2 pr-9 pl-3 text-xs outline-none focus:border-[#ea580c]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkPass((v) => !v)}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    title={showBulkPass ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  >
+                    {showBulkPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={bulkIncludeSelf}
+                    onChange={(e) => setBulkIncludeSelf(e.target.checked)}
+                  />
+                  Áp dụng cả cho tài khoản Admin đang đăng nhập
+                </label>
+                <button
+                  type="submit"
+                  disabled={bulkBusy || bulkPass.trim().length < 6}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-4 py-2 text-xs font-bold text-white hover:bg-[#c2410c] disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {bulkBusy ? "Đang áp dụng..." : "Lưu & Áp dụng cho toàn bộ tài khoản"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {isAdmin && (
+            <form onSubmit={createUser} className="space-y-3 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-[#0f172a]">Thêm tài khoản mới &amp; Cấp quyền chi tiết</div>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-bold text-blue-800">
+                  <input
+                    type="checkbox"
+                    checked={newUser.isGuest}
+                    onChange={(e) =>
+                      setNewUser((prev) => ({
+                        ...prev,
+                        isGuest: e.target.checked,
+                        employeeCode: e.target.checked ? "" : prev.employeeCode,
+                      }))
+                    }
+                  />
+                  Tài khoản khách (Guest — không cần Mã NV)
+                </label>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">
+                    Mã nhân viên {newUser.isGuest ? "(Không bắt buộc)" : "*"}
+                  </label>
+                  <input
+                    required={!newUser.isGuest}
+                    placeholder={newUser.isGuest ? "Để trống = Guest" : "VD: 102611099"}
+                    value={newUser.employeeCode}
+                    onChange={(e) => setNewUser({ ...newUser, employeeCode: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase disabled:bg-slate-50"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Họ và tên *</label>
+                  <input
+                    required
+                    placeholder="Tên nhân sự / đơn vị khách"
+                    value={newUser.fullName}
+                    onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Email đăng nhập *</label>
+                  <input
+                    required
+                    type="email"
+                    placeholder="ten@tbsgroup.vn"
+                    value={newUser.email}
+                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Chức danh hiển thị</label>
+                  <input
+                    placeholder="VD: Khách Sourcing / QA Mẫu"
                     value={newUser.title}
                     onChange={(e) => setNewUser({ ...newUser, title: e.target.value })}
-                    className="w-56 rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                   />
-                  <label className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={newUser.canCfa}
-                      onChange={(e) => setNewUser({ ...newUser, canCfa: e.target.checked })}
-                    />
-                    Quyền CFA (AQL)
-                  </label>
-                  <label className="flex items-center gap-1.5 font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={newUser.labAccess}
-                      onChange={(e) => setNewUser({ ...newUser, labAccess: e.target.checked })}
-                    />
-                    Truy cập LAB
-                  </label>
                 </div>
-                <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]">
-                  <Plus className="h-4 w-4" /> Cấp tài khoản
-                </button>
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Mật khẩu (để trống = mặc định)</label>
+                  <div className="relative">
+                    <input
+                      type={showNewPass ? "text" : "password"}
+                      placeholder="Mặc định hệ thống"
+                      value={newUser.password}
+                      onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 py-2 pr-8 pl-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPass((v) => !v)}
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    >
+                      {showNewPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 lg:grid-cols-12">
+                <div className="lg:col-span-4">
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
+                  <select
+                    value={newUser.role}
+                    onChange={(e) => {
+                      const role = e.target.value as UserRole;
+                      const preset = getRolePreset(role);
+                      setNewUser((prev) => ({
+                        ...prev,
+                        role,
+                        taskScope: preset.taskScope,
+                        workshopIds: preset.workshopIds,
+                        canCfa: preset.canCfa,
+                        labAccess: preset.labAccess,
+                        isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="QA">Nhân viên QA</option>
+                    <option value="QA_LAB">Nhân viên LAB</option>
+                    <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                    <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                    <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                    <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
+                    <option value="ADMIN">Admin (Toàn quyền)</option>
+                  </select>
+                </div>
+
+                <div className="lg:col-span-5">
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Phạm vi công việc chi tiết (Task Scope)</label>
+                  <select
+                    value={newUser.taskScope}
+                    onChange={(e) => setNewUser({ ...newUser, taskScope: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  >
+                    <TaskScopeOptions />
+                  </select>
+                  {newUser.taskScope && TASK_SCOPE_LABELS[newUser.taskScope as TaskScope] && (
+                    <div className="mt-1 text-[10px] font-medium text-[#065f46]">
+                      → {TASK_SCOPE_LABELS[newUser.taskScope as TaskScope]}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái ban đầu</label>
+                  <select
+                    value={newUser.isActive ? "ACTIVE" : "LOCKED"}
+                    onChange={(e) => setNewUser({ ...newUser, isActive: e.target.value === "ACTIVE" })}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="ACTIVE">Hoạt động ngay</option>
+                    <option value="LOCKED">Tạm khóa</option>
+                  </select>
+                </div>
+
+                <div className="lg:col-span-8">
+                  <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(master?.workshops || []).map((ws) => {
+                      const active = newUser.workshopIds.includes(ws.id);
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => toggleWorkshopInNew(ws.id)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
+                              : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                          }`}
+                        >
+                          {ws.code} — {ws.name.split(" (")[0]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-end justify-between gap-2 lg:col-span-4">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={newUser.canCfa}
+                        onChange={(e) => setNewUser({ ...newUser, canCfa: e.target.checked })}
+                      />
+                      Quyền CFA (AQL)
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={newUser.labAccess}
+                        onChange={(e) => setNewUser({ ...newUser, labAccess: e.target.checked })}
+                      />
+                      Truy cập LAB
+                    </label>
+                  </div>
+                  <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d]">
+                    <Plus className="h-4 w-4" /> Cấp tài khoản
+                  </button>
+                </div>
               </div>
             </form>
           )}
 
           <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] text-left text-xs">
+              <table className="w-full min-w-[1040px] text-left text-xs">
                 <thead className="bg-[#f8fafc] font-bold text-[#475569] uppercase">
                   <tr>
-                    <th className="px-4 py-3">Nhân sự</th>
-                    <th className="px-4 py-3">Chức danh / Phạm vi</th>
-                    <th className="px-4 py-3">Vai trò RBAC</th>
+                    <th className="px-4 py-3">Nhân sự / Khách</th>
+                    <th className="px-4 py-3">Phân quyền chi tiết</th>
                     <th className="px-4 py-3 text-right">Hôm nay</th>
-                    <th className="px-4 py-3">KPI Tự động (Đúng vai trò)</th>
+                    <th className="px-4 py-3">KPI Tự động</th>
                     <th className="px-4 py-3 text-right">RFT TB</th>
                     <th className="px-4 py-3 text-center">Bất thường</th>
                     {isAdmin && <th className="px-4 py-3 text-center">Mật khẩu (Admin)</th>}
-                    <th className="px-4 py-3 text-center">Trạng thái</th>
+                    <th className="px-4 py-3 text-center">Trạng thái &amp; Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {users.map((u) => (
+                  {users.map((u) => {
+                    const isSelf = u.id === me?.id;
+                    const wsCodes = (u.workshopIds || [])
+                      .map((id) => master?.workshops.find((w) => w.id === id)?.code || id)
+                      .filter(Boolean);
+                    return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
                           {u.avatarUrl ? (
                             <img src={u.avatarUrl} alt={u.fullName} className="h-8 w-8 rounded-full border border-[#008744]/30 bg-white object-cover object-top" />
                           ) : (
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-[#065f46]">
-                              {u.employeeCode.slice(-2)}
+                            <span className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-bold ${
+                              u.isGuest || !u.employeeCode ? "bg-blue-100 text-blue-800" : "bg-slate-100 text-[#065f46]"
+                            }`}>
+                              {u.employeeCode ? u.employeeCode.slice(-2) : "KH"}
                             </span>
                           )}
                           <div>
-                            <div className="font-bold text-[#0f172a]">{u.fullName}</div>
-                            <div className="text-[11px] text-slate-500">{u.employeeCode} · {u.email}</div>
+                            <div className="flex items-center gap-1.5 font-bold text-[#0f172a]">
+                              <span>{u.fullName}</span>
+                              {(u.isGuest || !u.employeeCode) && (
+                                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-800 uppercase">Guest</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {u.employeeCode ? `${u.employeeCode} · ` : ""}{u.email}
+                            </div>
+                            {u.title && <div className="text-[10px] text-slate-400">{u.title}</div>}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-[#475569]">{u.title || "—"}</td>
                       <td className="px-4 py-3">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          u.role === "ADMIN" ? "bg-[#0f172a] text-white" :
-                          u.role === "DIRECTOR" ? "bg-[#ecfdf5] text-[#065f46]" :
-                          u.role === "CLAIMS_MANAGER" ? "bg-[#fef3c7] text-[#92400e]" :
-                          "bg-slate-100 text-slate-700"
-                        }`}>
-                          {ROLE_LABELS[u.role]}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            u.role === "ADMIN" ? "bg-[#0f172a] text-white" :
+                            u.role === "DIRECTOR" ? "bg-[#ecfdf5] text-[#065f46]" :
+                            u.role === "CLAIMS_MANAGER" ? "bg-[#fef3c7] text-[#92400e]" :
+                            u.role === "SOURCING_VIEWER" ? "bg-blue-100 text-blue-800" :
+                            "bg-slate-100 text-slate-700"
+                          }`}>
+                            {ROLE_LABELS[u.role]}
+                          </span>
+                          {u.canCfa && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">CFA</span>
+                          )}
+                          {u.labAccess && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">LAB</span>
+                          )}
+                        </div>
+                        {u.taskScope && (
+                          <div className="mt-1 max-w-[240px] truncate text-[10px] text-slate-500" title={TASK_SCOPE_LABELS[u.taskScope]}>
+                            {u.taskScope}
+                          </div>
+                        )}
+                        {wsCodes.length > 0 && (
+                          <div className="mt-0.5 text-[10px] font-semibold text-slate-400">
+                            Xưởng: {wsCodes.join(" · ")}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-[#008744] tabular-nums">{u.stats.todayCount ?? 0}</td>
                       <td className="px-4 py-3 text-[11px] font-semibold text-slate-800">
@@ -522,7 +936,7 @@ export default function AdminPage() {
                               </span>
                             ) : (
                               <span className={`text-[10px] font-bold ${u.passwordChangedAt ? "text-[#008744]" : "text-slate-400"}`}>
-                                {u.passwordChangedAt ? "Đã đổi riêng" : "Gốc"}
+                                {u.passwordChangedAt ? "Tự đổi riêng" : "Mặc định"}
                               </span>
                             )}
                             <div className="flex items-center gap-1">
@@ -537,16 +951,8 @@ export default function AdminPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => changeUserPasswordDirect(u)}
-                                title="Đổi mật khẩu trực tiếp cho tài khoản này"
-                                className="inline-flex items-center gap-0.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
-                              >
-                                <KeyRound className="h-3 w-3" /> Đổi MK
-                              </button>
-                              <button
-                                type="button"
                                 onClick={() => resetToDefaultPassword(u)}
-                                title="Đặt lại về mật khẩu gốc (Tbs@2026)"
+                                title="Đặt lại về mật khẩu mặc định hiện tại"
                                 className="inline-flex items-center gap-0.5 rounded-lg border border-[#ea580c]/30 bg-[#fff7ed] px-2 py-1 text-[10px] font-bold text-[#c2410c] hover:bg-[#ffedd5]"
                               >
                                 <RotateCcw className="h-3 w-3" /> Reset
@@ -556,16 +962,43 @@ export default function AdminPage() {
                         </td>
                       )}
                       <td className="px-4 py-3 text-center">
-                        {isAdmin && u.id !== me?.id ? (
-                          <button onClick={() => toggleActive(u)} className={`rounded-full px-3 py-1 text-[11px] font-bold ${u.isActive ? "bg-[#ecfdf5] text-[#065f46]" : "bg-rose-100 text-rose-700"}`}>
-                            {u.isActive ? "Hoạt động" : "Đã khóa"}
-                          </button>
-                        ) : (
-                          <span className="rounded-full bg-[#ecfdf5] px-2.5 py-1 text-[11px] font-bold text-[#065f46]">Hoạt động</span>
-                        )}
+                        <div className="flex flex-col items-center gap-1.5">
+                          {isAdmin && !isSelf ? (
+                            <button onClick={() => toggleActive(u)} className={`rounded-full px-3 py-0.5 text-[10px] font-bold ${u.isActive ? "bg-[#ecfdf5] text-[#065f46]" : "bg-rose-100 text-rose-700"}`}>
+                              {u.isActive ? "Hoạt động" : "Đã khóa"}
+                            </button>
+                          ) : (
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${u.isActive ? "bg-[#ecfdf5] text-[#065f46]" : "bg-rose-100 text-rose-700"}`}>
+                              {u.isActive ? "Hoạt động" : "Đã khóa"}
+                            </span>
+                          )}
+                          {isAdmin && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditUser(u)}
+                                title="Sửa thông tin & phân quyền chi tiết"
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
+                              >
+                                <Edit3 className="h-3 w-3" /> Sửa quyền
+                              </button>
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteUser(u)}
+                                  title="Xóa tài khoản"
+                                  className="inline-flex items-center gap-0.5 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
+                                >
+                                  <Trash2 className="h-3 w-3" /> Xóa
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -800,6 +1233,244 @@ export default function AdminPage() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Edit User & Detailed Permissions Modal */}
+      {isAdmin && editingUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => !editBusy && setEditingUser(null)}
+        >
+          <form
+            onSubmit={saveEditUser}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-display flex items-center gap-2 text-base font-bold text-[#0f172a]">
+                  <Edit3 className="h-4 w-4 text-blue-600" />
+                  Sửa thông tin &amp; Phân quyền chi tiết
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {editingUser.fullName} ({editingUser.email}) — thay đổi sẽ có hiệu lực ở lần đăng nhập kế tiếp của tài khoản này.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={editBusy}
+                onClick={() => setEditingUser(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-blue-900">
+                <input
+                  type="checkbox"
+                  checked={editForm.isGuest}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, isGuest: e.target.checked }))}
+                />
+                Tài khoản khách (Guest — không bắt buộc Mã nhân viên)
+              </label>
+              {editForm.isGuest && (
+                <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                  Mã NV có thể để trống
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">
+                  Mã nhân viên {editForm.isGuest ? "(Không bắt buộc)" : "*"}
+                </label>
+                <input
+                  required={!editForm.isGuest}
+                  placeholder={editForm.isGuest ? "Để trống = Guest" : "VD: 102611099"}
+                  value={editForm.employeeCode}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, employeeCode: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs uppercase outline-none focus:border-[#008744]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Họ và tên *</label>
+                <input
+                  required
+                  value={editForm.fullName}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#008744]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Email đăng nhập *</label>
+                <input
+                  required
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#008744]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Chức danh hiển thị</label>
+                <input
+                  value={editForm.title}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
+                  placeholder="VD: QA Mẫu / Khách Sourcing"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#008744]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-bold text-slate-600 uppercase">Vai trò chính (RBAC)</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const preset = getRolePreset(editForm.role);
+                      setEditForm((prev) => ({
+                        ...prev,
+                        taskScope: preset.taskScope,
+                        workshopIds: preset.workshopIds,
+                        canCfa: preset.canCfa,
+                        labAccess: preset.labAccess,
+                        isGuest: preset.isGuest !== undefined ? preset.isGuest : prev.isGuest,
+                      }));
+                    }}
+                    className="text-[10px] font-bold text-blue-700 hover:underline"
+                  >
+                    Áp dụng mẫu theo vai trò
+                  </button>
+                </div>
+                <select
+                  value={editForm.role}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, role: e.target.value as UserRole }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="QA">Nhân viên QA</option>
+                  <option value="QA_LAB">Nhân viên LAB</option>
+                  <option value="LAB_MANAGER">Trưởng phòng LAB</option>
+                  <option value="CLAIMS_MANAGER">Claims &amp; Kiểm soát Đầu vào</option>
+                  <option value="SOURCING_VIEWER">Đội Sourcing (Chỉ xem Anh Oai)</option>
+                  <option value="DIRECTOR">PGĐ QLCL (Read-only)</option>
+                  <option value="ADMIN">Admin (Toàn quyền)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">Trạng thái tài khoản</label>
+                <select
+                  value={editForm.isActive ? "ACTIVE" : "LOCKED"}
+                  disabled={editingUser.id === me?.id}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, isActive: e.target.value === "ACTIVE" }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:bg-slate-100"
+                >
+                  <option value="ACTIVE">Hoạt động</option>
+                  <option value="LOCKED">Đã khóa</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[10px] font-bold text-slate-600 uppercase">
+                  Phạm vi công việc chi tiết (Task Scope)
+                </label>
+                <select
+                  value={editForm.taskScope}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, taskScope: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                >
+                  <TaskScopeOptions />
+                </select>
+                {editForm.taskScope && TASK_SCOPE_LABELS[editForm.taskScope as TaskScope] && (
+                  <div className="mt-1 text-[10px] font-medium text-[#065f46]">
+                    → {TASK_SCOPE_LABELS[editForm.taskScope as TaskScope]}
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <div className="mb-1 text-[10px] font-bold text-slate-600 uppercase">Xưởng được phép truy cập (Workshops)</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(master?.workshops || []).map((ws) => {
+                    const active = editForm.workshopIds.includes(ws.id);
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={() => toggleWorkshopInEdit(ws.id)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          active
+                            ? "border-[#008744] bg-[#ecfdf5] text-[#065f46]"
+                            : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                        }`}
+                      >
+                        {ws.code} — {ws.name.split(" (")[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs sm:col-span-2">
+                <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={editForm.canCfa}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, canCfa: e.target.checked }))}
+                  />
+                  Quyền CFA (AQL)
+                </label>
+                <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={editForm.labAccess}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, labAccess: e.target.checked }))}
+                  />
+                  Truy cập LAB
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div>
+                {editingUser.id !== me?.id && (
+                  <button
+                    type="button"
+                    disabled={editBusy}
+                    onClick={() => deleteUser(editingUser)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Xóa tài khoản này
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={editBusy}
+                  onClick={() => setEditingUser(null)}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={editBusy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#008744] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803d] disabled:opacity-50"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {editBusy ? "Đang lưu..." : "Lưu phân quyền"}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

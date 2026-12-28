@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_USER_PASSWORD, decryptPasswordForAdmin } from "@/lib/auth";
 import { createSeedState, type QmsDatabaseState } from "./seed-data";
 import { isGDriveConfigured, uploadBackupToGDrive } from "./gdrive";
 import type { ActorSnapshot, AuditLogEntry, QcInspection, SmartAlert } from "@/types/qms";
@@ -102,6 +103,14 @@ export function createEmptyMasterState(): QmsDatabaseState {
   };
 }
 
+export function getDefaultUserPassword(state: QmsDatabaseState): string {
+  if (state.defaultPasswordEnc) {
+    const decrypted = decryptPasswordForAdmin(state.defaultPasswordEnc);
+    if (decrypted && decrypted.length >= 6) return decrypted;
+  }
+  return DEFAULT_USER_PASSWORD;
+}
+
 function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
   const seed = createSeedState();
   let dirty = false;
@@ -127,10 +136,14 @@ function applyNonDestructiveMigrations(parsed: QmsDatabaseState): boolean {
       dirty = true;
     }
   }
-  // IMPORTANT: Preserve user's passwordHash, passwordEnc, lastLoginAt & isActive!
+  // IMPORTANT: Preserve user's passwordHash, passwordEnc, lastLoginAt, isActive,
+  // explicitly deleted accounts (deletedUserIds), and Admin-customized permissions!
+  const deletedSet = new Set(parsed.deletedUserIds || []);
   for (const su of seed.users) {
+    if (deletedSet.has(su.id)) continue;
     const cur = parsed.users.find((u) => u.id === su.id);
     if (cur) {
+      if (cur.permissionsCustomizedAt) continue;
       if (
         cur.employeeCode !== su.employeeCode ||
         cur.fullName !== su.fullName ||

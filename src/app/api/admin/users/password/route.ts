@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import {
-  DEFAULT_USER_PASSWORD,
   decryptPasswordForAdmin,
   getSessionFromCookies,
   isAdmin,
   toActorSnapshot,
   verifyPassword,
 } from "@/lib/auth";
-import { appendAuditLog, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
+import { appendAuditLog, getDefaultUserPassword, persistStore, readStore, waitForCloudFlush } from "@/lib/server/store";
 
 export async function GET(req: Request) {
   const session = await getSessionFromCookies();
@@ -27,15 +26,16 @@ export async function GET(req: Request) {
   const user = state.users.find((u) => u.id === userId);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
+  const currentDefault = getDefaultUserPassword(state);
   let plain: string | null = null;
   let isDefault = false;
   if (user.passwordEnc) {
     plain = decryptPasswordForAdmin(user.passwordEnc);
   }
-  if (!plain && verifyPassword(DEFAULT_USER_PASSWORD, user.passwordHash)) {
-    plain = DEFAULT_USER_PASSWORD;
+  if (!plain && verifyPassword(currentDefault, user.passwordHash)) {
+    plain = currentDefault;
     isDefault = true;
-  } else if (plain === DEFAULT_USER_PASSWORD) {
+  } else if (plain === currentDefault) {
     isDefault = true;
   }
 
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     userId: user.id,
     email: user.email,
-    password: plain ?? "(Đã đổi bằng khóa secret khác — vui lòng bấm Reset gốc)",
+    password: plain ?? "(Đã đổi bằng khóa secret khác — vui lòng bấm Reset mặc định)",
     isDefault,
     passwordChangedAt: user.passwordChangedAt ?? null,
   });
