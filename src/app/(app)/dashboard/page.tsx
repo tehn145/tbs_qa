@@ -19,7 +19,7 @@ import { EChartBox } from "@/components/EChartBox";
 import { ExecutiveWorkspaceCharts } from "@/components/RoleChartsPanel";
 import { formatNumber, formatPct, getVietnameseGreeting, todayYmd } from "@/lib/format";
 import { canGuestView, isGuestAccount } from "@/lib/guest-access";
-import type { Ai4m1eAnalysis, ChainAuditRating, MasterDataBundle, SafeUser } from "@/types/qms";
+import type { Ai4m1eAnalysis, ChainAuditRating, MasterDataBundle, SafeUser, WeeklyLabRecurringDefect, WeeklyRecurringDefect } from "@/types/qms";
 
 interface DashboardData {
   kpis: {
@@ -59,6 +59,19 @@ interface DashboardData {
   capSummary: { total: number; open: number; inProgress: number; closed: number };
   labSummary: Array<{ facility: string; label: string; total: number; pass: number; fail: number; passRate: number }>;
   qaStaffBreakdown?: Array<{ userId: string; name: string; checkedQty: number; passedQty: number; defectiveQty: number; rftPct: number; ticketCount: number }>;
+  weeklyRecurring?: {
+    selectedWeek: { key: string; label: string; startDate: string; endDate: string; ticketCount?: number };
+    availableWeeks: Array<{ key: string; label: string; startDate: string; endDate: string; ticketCount: number }>;
+    summary: {
+      repeatCodeCount: number;
+      criticalRepeatCount: number;
+      singleCodeCount: number;
+      totalRepeatQty: number;
+      labRepeatCodeCount: number;
+    };
+    qaRecurring: WeeklyRecurringDefect[];
+    labRecurring: WeeklyLabRecurringDefect[];
+  };
   sixSigma: { dpmo: number; sigmaLevel: number; dpu: number; ftyPct: number; grade: string };
   monthlyCumulative: Array<{ month: string; checkedQty: number; totalDefects: number; defectRatePct: number; rftPct: number }>;
   trend: Array<{ date: string; defectRatePct: number; rftPct: number; totalDefects: number; checkedQty: number }>;
@@ -85,6 +98,8 @@ export default function DashboardPage() {
   const [toDate, setToDate] = useState(todayYmd());
   const [workshopId, setWorkshopId] = useState("");
   const [styleCode, setStyleCode] = useState("");
+  const [selectedWeekKey, setSelectedWeekKey] = useState("");
+  const [showAllWeeklyCodes, setShowAllWeeklyCodes] = useState(false);
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,12 +130,13 @@ export default function DashboardPage() {
       if (toDate) sp.set("toDate", toDate);
       if (workshopId) sp.set("workshopId", workshopId);
       if (styleCode) sp.set("styleCode", styleCode);
+      if (selectedWeekKey) sp.set("week", selectedWeekKey);
       const res = await fetch(`/api/analytics/dashboard?${sp.toString()}`);
       if (res.ok) setData(await res.json());
     } finally {
       setLoading(false);
     }
-  }, [period, fromDate, toDate, workshopId, styleCode]);
+  }, [period, fromDate, toDate, workshopId, styleCode, selectedWeekKey]);
 
   useEffect(() => {
     loadDashboard();
@@ -341,7 +357,10 @@ export default function DashboardPage() {
           <h2 className="font-display flex items-center gap-2 text-sm font-bold text-[#0f172a]">
             <FlaskConical className="h-4 w-4 text-[#008744]" /> Tổng quan Phòng LAB Testing (3.1 &amp; 3.2)
           </h2>
-          <Link href="/lab" className="text-xs font-bold text-[#008744] hover:underline">Xem chi tiết LAB →</Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/vendors" className="text-xs font-bold text-[#ea580c] hover:underline">Đánh giá NCU →</Link>
+            <Link href="/lab" className="text-xs font-bold text-[#008744] hover:underline">Xem chi tiết LAB →</Link>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {data?.labSummary.map((l) => (
@@ -482,6 +501,221 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Weekly Recurring Defects Tracker (for weekly improvement & CAPA) */}
+      {data?.weeklyRecurring && (() => {
+        const wr = data.weeklyRecurring;
+        const repeatRows = showAllWeeklyCodes
+          ? wr.qaRecurring
+          : wr.qaRecurring.filter((d) => d.status !== "SINGLE");
+        const chartSource = wr.qaRecurring.slice(0, 10).reverse();
+        const weeklyChartOption = {
+          tooltip: { trigger: "axis" as const, axisPointer: { type: "shadow" as const } },
+          grid: { left: 10, right: 24, top: 14, bottom: 20, containLabel: true },
+          xAxis: { type: "value" as const, minInterval: 1 },
+          yAxis: {
+            type: "category" as const,
+            data: chartSource.map((x) => `${x.code} (${x.dayCount}d)`),
+            axisLabel: { fontSize: 10 },
+          },
+          series: [
+            {
+              name: "Số phiếu gặp lỗi",
+              type: "bar" as const,
+              data: chartSource.map((x) => ({
+                value: x.ticketCount,
+                itemStyle: {
+                  color:
+                    x.status === "CRITICAL_REPEAT"
+                      ? "#dc2626"
+                      : x.status === "WARNING_REPEAT"
+                      ? "#ea580c"
+                      : "#64748b",
+                  borderRadius: [0, 4, 4, 0],
+                },
+              })),
+              label: { show: true, position: "right" as const, fontSize: 10, formatter: "{c} phiếu" },
+            },
+          ],
+        };
+        return (
+          <section className="rounded-2xl border border-rose-200/80 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display flex items-center gap-2 text-base font-bold text-[#0f172a]">
+                  <AlertCircle className="h-5 w-5 text-rose-600" />
+                  Theo dõi Lỗi lặp lại trong tuần (Ưu tiên cải thiện / CAPA)
+                </h2>
+                <p className="text-xs text-[#64748b]">
+                  Tự gom các mã lỗi xuất hiện nhiều lần hoặc nhiều ngày trong cùng 1 tuần để tiến hành cải thiện kịp thời · <b className="text-[#dc2626]">Đỏ:</b> ≥3 phiếu/ngày · <b className="text-[#ea580c]">Cam:</b> lặp 2 phiếu/ngày
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={selectedWeekKey || wr.selectedWeek.key}
+                  onChange={(e) => setSelectedWeekKey(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0f172a] outline-none focus:border-[#008744]"
+                >
+                  {wr.availableWeeks.map((w) => (
+                    <option key={w.key} value={w.key}>
+                      {w.label} ({w.ticketCount} phiếu)
+                    </option>
+                  ))}
+                </select>
+                {(!isGuestAccount(me) || canGuestView(me, "CAP")) && (
+                  <Link
+                    href="/cap"
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" /> Lập CAPA
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3">
+                <div className="text-[11px] font-semibold text-rose-800">Mã lỗi lặp nặng (≥3 phiếu/ngày)</div>
+                <div className="mt-1 text-2xl font-extrabold text-rose-700 tabular-nums">{wr.summary.criticalRepeatCount}</div>
+              </div>
+              <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3">
+                <div className="text-[11px] font-semibold text-orange-800">Tổng mã lỗi QA lặp (≥2)</div>
+                <div className="mt-1 text-2xl font-extrabold text-[#c2410c] tabular-nums">{wr.summary.repeatCodeCount}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[11px] font-semibold text-slate-600">Tổng SL lỗi từ mã lặp</div>
+                <div className="mt-1 text-2xl font-extrabold text-[#0f172a] tabular-nums">{formatNumber(wr.summary.totalRepeatQty)}</div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                <div className="text-[11px] font-semibold text-emerald-800">Mã lỗi LAB lặp (≥2 FAIL)</div>
+                <div className="mt-1 text-2xl font-extrabold text-[#065f46] tabular-nums">{wr.summary.labRepeatCodeCount}</div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-12">
+              <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/50 p-3 lg:col-span-5">
+                <div className="mb-1 text-xs font-bold text-[#0f172a]">Tần suất lặp mã lỗi QA — {wr.selectedWeek.label}</div>
+                {chartSource.length > 0 ? (
+                  <EChartBox option={weeklyChartOption} className="h-[260px]" />
+                ) : (
+                  <div className="flex h-[220px] items-center justify-center text-xs text-slate-500">
+                    Chưa có mã lỗi QA phát sinh trong tuần này.
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 lg:col-span-7">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#0f172a]">
+                    Danh sách lỗi lặp &amp; Đề xuất hành động cải thiện
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllWeeklyCodes((v) => !v)}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {showAllWeeklyCodes
+                      ? `Chỉ hiện lỗi lặp (${wr.summary.repeatCodeCount})`
+                      : `Hiện cả lỗi phát sinh 1 lần (${wr.qaRecurring.length})`}
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[580px] text-left text-xs">
+                    <thead className="bg-[#f8fafc] text-[10px] font-bold text-[#475569] uppercase">
+                      <tr>
+                        <th className="px-3 py-2">Mã lỗi</th>
+                        <th className="px-3 py-2 text-center">Mức lặp</th>
+                        <th className="px-3 py-2 text-center">Phiếu / Ngày</th>
+                        <th className="px-3 py-2 text-right">Tổng SL</th>
+                        <th className="px-3 py-2">Khu vực / Mã giày</th>
+                        <th className="px-3 py-2">Hướng cải thiện</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {repeatRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-6 text-center text-xs text-slate-500">
+                            Tuyệt vời! Chưa có mã lỗi nào lặp lại ≥2 lần trong tuần này.
+                          </td>
+                        </tr>
+                      ) : (
+                        repeatRows.map((row) => (
+                          <tr key={row.key} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2">
+                              <div className="font-extrabold text-[#0f172a]">{row.code}</div>
+                              <div className="max-w-[160px] truncate text-[10px] text-slate-500" title={row.name}>
+                                {row.name}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-center">
+                              <span
+                                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                                  row.status === "CRITICAL_REPEAT"
+                                    ? "bg-rose-100 text-rose-800"
+                                    : row.status === "WARNING_REPEAT"
+                                    ? "bg-orange-100 text-orange-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {row.status === "CRITICAL_REPEAT"
+                                  ? "Lặp nặng"
+                                  : row.status === "WARNING_REPEAT"
+                                  ? "Cảnh báo lặp"
+                                  : "1 lần"}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-center font-bold tabular-nums">
+                              {row.ticketCount}p / {row.dayCount}d
+                            </td>
+                            <td className="px-3 py-2 text-right font-extrabold text-rose-600 tabular-nums">
+                              {formatNumber(row.totalQty)}
+                            </td>
+                            <td className="px-3 py-2 text-[10px] text-slate-600">
+                              <div className="font-semibold">{row.workshops.join(", ") || "—"}</div>
+                              <div className="max-w-[160px] truncate text-slate-400" title={row.styles.join(", ")}>
+                                {row.styles.join(", ") || "—"}
+                              </div>
+                            </td>
+                            <td className="max-w-[190px] px-3 py-2 text-[10px] text-slate-700">
+                              {row.recommendation}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {wr.labRecurring.length > 0 && (!isGuestAccount(me) || canGuestView(me, "LAB_FLOW")) && (
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                    <div className="mb-1.5 text-[11px] font-extrabold text-amber-900">
+                      Mã lỗi LAB FAIL lặp lại trong tuần ({wr.selectedWeek.label})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {wr.labRecurring.map((lc) => (
+                        <div
+                          key={lc.code}
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                            lc.count >= 2
+                              ? "border-rose-200 bg-white text-rose-800"
+                              : "border-slate-200 bg-white text-slate-700"
+                          }`}
+                        >
+                          <b>{lc.code}</b>: {lc.count} mẫu ({lc.dayCount} ngày)
+                          {lc.vendors.length > 0 && (
+                            <span className="ml-1 text-[10px] text-slate-500">· NCU: {lc.vendors.join(", ")}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Real-Data Executive Charts: Weekly Performance (15 staff) + QA per Person + Full LAB + Claims */}
       <ExecutiveWorkspaceCharts />

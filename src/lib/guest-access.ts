@@ -35,6 +35,9 @@ export function canGuestAccessPath(user: SafeUser, pathname: string): boolean {
   if (pathname === "/tan-cut" || pathname.startsWith("/tan-cut/")) {
     return views.includes("PROP65_RSL");
   }
+  if (pathname === "/vendors" || pathname.startsWith("/vendors/")) {
+    return views.includes("VENDOR_QUALITY") || views.includes("DASHBOARD") || views.includes("LAB_FLOW");
+  }
   const matched = GUEST_VIEW_OPTIONS.find(
     (opt) => opt.href !== "/overview" && opt.href !== "/records" && (pathname === opt.href || pathname.startsWith(`${opt.href}/`))
   );

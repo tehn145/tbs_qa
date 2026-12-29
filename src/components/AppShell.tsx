@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  Award,
   BarChart3,
   Bot,
   Building2,
@@ -73,6 +74,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/qc-check", label: "Báo cáo QA", icon: ClipboardCheck, section: "Công việc của tôi", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "QA") },
   { href: "/cfa-audit", label: "CFA Kiểm hàng (AQL)", icon: CheckCircle2, section: "Công việc của tôi", check: (u) => !isGuestAccount(u) && (u.role === "ADMIN" || u.role === "DIRECTOR" || (u.role === "QA" && Boolean(u.canCfa))) },
   { href: "/lab", label: "LAB Testing (3.1 & 3.2)", icon: FlaskConical, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "LAB_FLOW") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || (u.role === "QA_LAB" && u.taskScope !== "LAB_TAN_CUT")) },
+  { href: "/vendors", label: "Đánh giá Nhà cung ứng", icon: Award, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? (canGuestView(u, "VENDOR_QUALITY") || canGuestView(u, "DASHBOARD") || canGuestView(u, "LAB_FLOW")) : true },
   { href: "/prop65-rsl", label: "Prop 65 · RSL · Cắt liệu", icon: ShieldCheck, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "PROP65_RSL") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "LAB_MANAGER" || u.role === "CLAIMS_MANAGER" || u.taskScope === "LAB_LONG_PROP65" || u.taskScope === "LAB_TAN_CUT") },
   { href: "/claims", label: "Claim khách hàng", icon: AlertTriangle, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? canGuestView(u, "CLAIMS") : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER") },
   { href: "/records", label: "Phiếu kiểm & Nhắc nhở", icon: FolderKanban, section: "Công việc của tôi", check: (u) => isGuestAccount(u) ? (canGuestView(u, "RECORDS_OAI") || canGuestView(u, "RECORDS_ALL") || canGuestView(u, "RECORDS_CFA")) : (u.role === "ADMIN" || u.role === "DIRECTOR" || u.role === "CLAIMS_MANAGER" || u.role === "QA") },
@@ -128,7 +130,7 @@ export function AppShell({
       }
       return;
     }
-    if (pathname === "/overview" || pathname === "/profile") return;
+    if (pathname === "/overview" || pathname === "/profile" || pathname === "/vendors" || pathname.startsWith("/vendors/")) return;
     if (user.role === "CLAIMS_MANAGER" && !["/claims", "/records", "/prop65-rsl", "/tan-cut"].some((p) => pathname.startsWith(p))) {
       router.replace("/claims");
     } else if (user.role === "LAB_MANAGER" || user.role === "QA_LAB") {

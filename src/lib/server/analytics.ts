@@ -1,7 +1,30 @@
-import type { DashboardFilter, QcInspection } from "@/types/qms";
+import type { DashboardFilter, DefectSeverity, QcInspection, WeeklyLabRecurringDefect, WeeklyRecurringDefect } from "@/types/qms";
 import { LAB_FACILITY_LABELS, WORK_HOUR_SLOTS } from "@/types/qms";
 import { computePChartLimits, computeSixSigma } from "@/lib/six-sigma";
 import type { QmsDatabaseState } from "./seed-data";
+
+function getIsoWeekMeta(ymd: string): { key: string; weekNo: number; year: number; startDate: string; endDate: string; label: string } {
+  const safeYmd = /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : new Date().toISOString().slice(0, 10);
+  const dt = new Date(`${safeYmd}T00:00:00Z`);
+  const day = dt.getUTCDay() || 7; // 1=Mon..7=Sun
+  const monday = new Date(dt);
+  monday.setUTCDate(dt.getUTCDate() - (day - 1));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  const thu = new Date(monday);
+  thu.setUTCDate(monday.getUTCDate() + 3);
+  const isoYear = thu.getUTCFullYear();
+  const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1Mon = new Date(jan4);
+  week1Mon.setUTCDate(jan4.getUTCDate() - (jan4Day - 1));
+  const weekNo = Math.max(1, Math.round((monday.getTime() - week1Mon.getTime()) / (7 * 86400000)) + 1);
+  const startDate = monday.toISOString().slice(0, 10);
+  const endDate = sunday.toISOString().slice(0, 10);
+  const key = `${isoYear}-W${String(weekNo).padStart(2, "0")}`;
+  const fmt = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+  return { key, weekNo, year: isoYear, startDate, endDate, label: `Tuần ${weekNo}/${isoYear} (${fmt(startDate)}–${fmt(endDate)})` };
+}
 
 export function filterQcRecords(records: QcInspection[], filter: DashboardFilter): QcInspection[] {
   return records.filter((r) => {
@@ -252,6 +275,171 @@ export function buildDashboardAnalytics(state: QmsDatabaseState, filter: Dashboa
     return { userId: st.id, name: st.name, ...s };
   });
 
+  // Weekly Recurring Defects Tracker (QA + LAB grouped by ISO week)
+  const weekMap = new Map<string, { key: string; label: string; startDate: string; endDate: string; ticketCount: number }>();
+  const allActiveQc = state.qcInspections.filter((q) => !q.isDeleted);
+  for (const r of allActiveQc) {
+    const meta = getIsoWeekMeta(r.inspectionDate);
+    const cur = weekMap.get(meta.key) || { key: meta.key, label: meta.label, startDate: meta.startDate, endDate: meta.endDate, ticketCount: 0 };
+    cur.ticketCount++;
+    weekMap.set(meta.key, cur);
+  }
+  for (const lt of state.labTests) {
+    if (!lt.testDate) continue;
+    const meta = getIsoWeekMeta(lt.testDate);
+    if (!weekMap.has(meta.key)) {
+      weekMap.set(meta.key, { key: meta.key, label: meta.label, startDate: meta.startDate, endDate: meta.endDate, ticketCount: 0 });
+    }
+  }
+  const availableWeeks = Array.from(weekMap.values()).sort((a, b) => b.key.localeCompare(a.key));
+  const fallbackWeek = getIsoWeekMeta(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
+  const selectedWeek =
+    (filter.week && availableWeeks.find((w) => w.key === filter.week)) ||
+    availableWeeks[0] || {
+      key: fallbackWeek.key,
+      label: fallbackWeek.label,
+      startDate: fallbackWeek.startDate,
+      endDate: fallbackWeek.endDate,
+      ticketCount: 0,
+    };
+
+  const weekQc = allActiveQc.filter((q) => {
+    if (q.inspectionDate < selectedWeek.startDate || q.inspectionDate > selectedWeek.endDate) return false;
+    if (filter.workshopId && q.workshopId !== filter.workshopId) return false;
+    if (filter.styleCode && !q.styleCode.toLowerCase().includes(filter.styleCode.trim().toLowerCase())) return false;
+    return true;
+  });
+
+  const qaRepeatAcc = new Map<
+    string,
+    {
+      key: string;
+      code: string;
+      name: string;
+      severity: DefectSeverity;
+      tickets: Set<string>;
+      dates: Set<string>;
+      totalQty: number;
+      styles: Set<string>;
+      workshops: Set<string>;
+      inspectors: Set<string>;
+    }
+  >();
+  const wsNameMap = new Map(state.workshops.map((w) => [w.id, w.name.split(" (")[0]]));
+
+  for (const r of weekQc) {
+    for (const d of r.defects || []) {
+      const code = (d.code || "KHÁC").trim().toUpperCase();
+      const key = code === "KHÁC" ? `KHAC_${(d.name || "").trim().toLowerCase().slice(0, 24)}` : code;
+      const cur = qaRepeatAcc.get(key) || {
+        key,
+        code,
+        name: d.name || code,
+        severity: d.severity || "MAJOR",
+        tickets: new Set<string>(),
+        dates: new Set<string>(),
+        totalQty: 0,
+        styles: new Set<string>(),
+        workshops: new Set<string>(),
+        inspectors: new Set<string>(),
+      };
+      cur.tickets.add(r.id);
+      cur.dates.add(r.inspectionDate);
+      cur.totalQty += Number(d.qty || 1);
+      if (r.styleCode) cur.styles.add(r.styleCode);
+      const wsLabel = r.zoneName || wsNameMap.get(r.workshopId) || r.workshopId;
+      if (wsLabel) cur.workshops.add(wsLabel);
+      if (r.createdBySnap?.fullName) cur.inspectors.add(r.createdBySnap.fullName);
+      if (d.severity === "CRITICAL") cur.severity = "CRITICAL";
+      else if (d.severity === "MAJOR" && cur.severity === "MINOR") cur.severity = "MAJOR";
+      qaRepeatAcc.set(key, cur);
+    }
+  }
+
+  const qaRecurring: WeeklyRecurringDefect[] = Array.from(qaRepeatAcc.values())
+    .map((x) => {
+      const ticketCount = x.tickets.size;
+      const dayCount = x.dates.size;
+      const status: WeeklyRecurringDefect["status"] =
+        ticketCount >= 3 || dayCount >= 3
+          ? "CRITICAL_REPEAT"
+          : ticketCount >= 2 || dayCount >= 2
+          ? "WARNING_REPEAT"
+          : "SINGLE";
+      const recommendation =
+        status === "CRITICAL_REPEAT"
+          ? "Lặp nghiêm trọng: Mở CAPA / phân tích 4M1E & kiểm chặt đầu chuyền ngay"
+          : status === "WARNING_REPEAT"
+          ? "Có dấu hiệu lặp: Nhắc nhở tổ/NCU & rà soát tiêu chuẩn công đoạn"
+          : "Theo dõi thêm trong các ca kế tiếp";
+      return {
+        key: x.key,
+        code: x.code,
+        name: x.name,
+        severity: x.severity,
+        ticketCount,
+        dayCount,
+        totalQty: x.totalQty,
+        dates: Array.from(x.dates).sort(),
+        styles: Array.from(x.styles).slice(0, 6),
+        workshops: Array.from(x.workshops).slice(0, 4),
+        inspectors: Array.from(x.inspectors).slice(0, 4),
+        status,
+        recommendation,
+      };
+    })
+    .sort((a, b) => b.ticketCount - a.ticketCount || b.dayCount - a.dayCount || b.totalQty - a.totalQty);
+
+  const labRepeatAcc = new Map<
+    string,
+    { code: string; count: number; dates: Set<string>; brands: Set<string>; vendors: Set<string>; styles: Set<string> }
+  >();
+  for (const lt of state.labTests) {
+    if (lt.result !== "FAIL") continue;
+    const dRef = lt.finishedDate || lt.testDate;
+    if (!dRef || dRef < selectedWeek.startDate || dRef > selectedWeek.endDate) continue;
+    const code = (lt.failureCode || "Chưa ghi mã lỗi").trim().toUpperCase();
+    const cur = labRepeatAcc.get(code) || {
+      code,
+      count: 0,
+      dates: new Set<string>(),
+      brands: new Set<string>(),
+      vendors: new Set<string>(),
+      styles: new Set<string>(),
+    };
+    cur.count++;
+    cur.dates.add(dRef);
+    if (lt.brand) cur.brands.add(lt.brand);
+    if (lt.vendor) cur.vendors.add(lt.vendor);
+    if (lt.styleCode) cur.styles.add(lt.styleCode);
+    labRepeatAcc.set(code, cur);
+  }
+  const labRecurring: WeeklyLabRecurringDefect[] = Array.from(labRepeatAcc.values())
+    .map((x) => ({
+      code: x.code,
+      count: x.count,
+      dayCount: x.dates.size,
+      brands: Array.from(x.brands).slice(0, 4),
+      vendors: Array.from(x.vendors).slice(0, 4),
+      styles: Array.from(x.styles).slice(0, 5),
+    }))
+    .sort((a, b) => b.count - a.count || b.dayCount - a.dayCount);
+
+  const repeatOnly = qaRecurring.filter((d) => d.status !== "SINGLE");
+  const weeklyRecurring = {
+    selectedWeek,
+    availableWeeks,
+    summary: {
+      repeatCodeCount: repeatOnly.length,
+      criticalRepeatCount: qaRecurring.filter((d) => d.status === "CRITICAL_REPEAT").length,
+      singleCodeCount: qaRecurring.filter((d) => d.status === "SINGLE").length,
+      totalRepeatQty: repeatOnly.reduce((s, d) => s + d.totalQty, 0),
+      labRepeatCodeCount: labRecurring.filter((d) => d.count >= 2).length,
+    },
+    qaRecurring: qaRecurring.slice(0, 20),
+    labRecurring: labRecurring.slice(0, 12),
+  };
+
   return {
     kpis: {
       ...current,
@@ -279,6 +467,7 @@ export function buildDashboardAnalytics(state: QmsDatabaseState, filter: Dashboa
     capSummary,
     labSummary,
     qaStaffBreakdown,
+    weeklyRecurring,
     sixSigma,
     pChart,
     monthlyCumulative,

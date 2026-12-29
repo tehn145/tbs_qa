@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     lineId: url.searchParams.get("lineId") || undefined,
     stageId: url.searchParams.get("stageId") || undefined,
     styleCode: url.searchParams.get("styleCode") || undefined,
+    week: url.searchParams.get("week") || undefined,
   };
 
   const state = readStore();
@@ -31,6 +32,8 @@ export async function GET(req: Request) {
   if (isGuestSession(session)) {
     if (!canGuestView(session, "LAB_FLOW")) {
       data.labSummary = [];
+      data.weeklyRecurring.labRecurring = [];
+      data.weeklyRecurring.summary.labRepeatCodeCount = 0;
     }
     if (!canGuestView(session, "CAP")) {
       data.capSummary = { total: 0, open: 0, inProgress: 0, closed: 0 };

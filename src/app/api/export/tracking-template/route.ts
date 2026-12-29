@@ -297,6 +297,48 @@ const TEMPLATES: Record<string, TemplateDef> = {
     validations: { 16: `"OPEN,INVESTIGATING,CAPA_PENDING,CLOSED"`, 17: `"Không,Dismissed"` },
     guideNotes: ["Claim Dismissed (Miễn phạt) được tách riêng không cộng vào tổng thiệt hại phải đền."],
   },
+  "vendor-eval": {
+    title: "MẪU TRACKING ĐÁNH GIÁ CHẤT LƯỢNG NHÀ CUNG ỨNG (NCU)",
+    filename: "Mau_Tracking_DanhGia_NCU_TBS.xlsx",
+    reportFilename: "BaoCao_DanhGia_NCU_TBS.xlsx",
+    subtitle: "Dùng cho Phát triển, Sản xuất & PLM — Thả file vào mục Đánh giá NCU để tự chấm điểm A/B/C/D & FPY%",
+    headers: [
+      "Nguồn",
+      "Ngày nhận mẫu",
+      "Ngày hoàn thành",
+      "Tháng",
+      "Tuần",
+      "Tên NCU (Vendor)",
+      "Loại vật tư",
+      "Mã SAP / ID",
+      "Tên vật tư",
+      "Màu sắc",
+      "KQ Lần 1",
+      "KQ Cuối",
+      "Mã lỗi / Nguyên nhân FAIL",
+      "Trạng thái xử lý",
+      "Ghi chú",
+    ],
+    sampleRows: [
+      ["Sản xuất", "2026-12-22", "2026-12-25", "12", "52", "HUA CHANG", "PU UPPER", "P12WL13491", "1.4MM CHOISE PU", "BLACK", "PASS", "PASS", "", "Hoàn thành", "Mẫu đạt ngay lần 1"],
+      ["PLM", "2026-12-22", "2026-12-26", "12", "52", "LIEN CHAU", "WEBBING", "P12WN39464", "15MM WEBBING", "WHITE", "FAIL", "PASS", "WTM260: BIẾN VÀNG 3.0/STD ≥4.5", "Hoàn thành", "Retest lần 2 đạt"],
+      ["Phát triển Fail", "2026-12-23", "", "12", "52", "LUC THIEN", "BINDING", "14000312", "15MM ST-01", "PIGEON", "FAIL", "FAIL", "WTM305: HÚT NƯỚC 150/STD ≤10mm", "Đang xử lý", "Chờ NCU khắc phục"],
+    ],
+    validations: {
+      1: `"Phát triển Fail,Sản xuất,PLM"`,
+      11: `"PASS,OVERRIDE,FAIL,REJECT"`,
+      12: `"PASS,OVERRIDE,FAIL,REJECT"`,
+      14: `"Hoàn thành,Đang xử lý"`,
+    },
+    includeLabFailures: true,
+    guideNotes: [
+      "CÁCH DÙNG: Giữ nguyên dòng tiêu đề (dòng 4). Có thể xóa 3 dòng mẫu (dòng 5–7) rồi dán dữ liệu mới từ dòng 5 trở xuống.",
+      "HỆ THỐNG TỰ CHUẨN HÓA TÊN NCU (VD: 'TAI SHENG' = 'TAISHENG', 'LUC THIEN CO.,LTD, VIETNAM (131488)' = 'LUC THIEN').",
+      "CÁCH CHẤM ĐIỂM NCU (THANG 100): FPY% lần đầu (45đ) + Tỉ lệ FAIL cuối (25đ) + Tỉ lệ Retest (10đ) + Lỗi Phát triển (10đ) + Lead Time SLA (10đ).",
+      "XẾP HẠNG: A (≥90đ Xuất sắc) · B (78–89.9đ Đạt) · C (65–77.9đ Cần cải thiện / yêu cầu CAPA) · D (<65đ Rủi ro cao / siết kiểm đầu vào).",
+      "Ngoài mẫu chuẩn này, hệ thống VẪN hỗ trợ thả trực tiếp file tổng hợp 3 sheet gốc ('Tracking Phát triển Fail', 'Tracking sản xuất', 'Tracking PLM 1').",
+    ],
+  },
 };
 
 function styleResultCell(cell: ExcelJS.Cell, val: string) {

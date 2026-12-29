@@ -17,6 +17,7 @@ import type {
   Stage,
   StyleCriticalPoint,
   UserRecord,
+  VendorQualityReport,
   Workshop,
 } from "@/types/qms";
 import { WORK_HOUR_SLOTS } from "@/types/qms";
@@ -53,6 +54,7 @@ export interface QmsDatabaseState {
   defaultPasswordEnc?: string;
   defaultPasswordUpdatedAt?: string | null;
   deletedUserIds?: string[];
+  vendorQuality?: VendorQualityReport;
 }
 
 function ymdOffset(daysAgo: number): string {

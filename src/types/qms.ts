@@ -15,7 +15,8 @@ export type GuestViewKey =
   | "RECYCLING"
   | "CRITICAL_POINTS"
   | "REPORTS"
-  | "CFA_ANALYTICS";
+  | "CFA_ANALYTICS"
+  | "VENDOR_QUALITY";
 
 export interface GuestViewOption {
   key: GuestViewKey;
@@ -42,6 +43,7 @@ export const GUEST_VIEW_OPTIONS: GuestViewOption[] = [
   { key: "CRITICAL_POINTS", label: "Trọng điểm mã giày", shortLabel: "Trọng điểm", desc: "Xem các lưu ý trọng điểm theo mã giày", group: "Nghiệp vụ & Báo cáo", href: "/critical-points" },
   { key: "REPORTS", label: "Báo cáo tổng hợp (Excel)", shortLabel: "Báo cáo", desc: "Xem & xuất báo cáo tổng hợp Ngày / Tuần / Tháng", group: "Nghiệp vụ & Báo cáo", href: "/reports" },
   { key: "CFA_ANALYTICS", label: "Phân tích kiểm hàng CFA", shortLabel: "PT CFA", desc: "Xem biểu đồ phân tích tỷ lệ đạt/lỗi kiểm hàng", group: "Nghiệp vụ & Báo cáo", href: "/cfa-analytics" },
+  { key: "VENDOR_QUALITY", label: "Đánh giá Nhà cung ứng (NCU)", shortLabel: "Đánh giá NCU", desc: "Bảng xếp hạng A/B/C/D, FPY%, lỗi LAB & xu hướng NCU", group: "Phòng LAB & Tuân thủ", href: "/vendors" },
 ];
 
 export const GUEST_VIEW_KEY_SET = new Set<string>(GUEST_VIEW_OPTIONS.map((o) => o.key));
@@ -578,6 +580,7 @@ export interface DashboardFilter {
   lineId?: string;
   stageId?: string;
   styleCode?: string;
+  week?: string;
 }
 
 export interface Ai4m1eAnalysis {
@@ -766,3 +769,100 @@ export const SAMPLE_ROUND_LABELS: Record<SampleRound, string> = {
   PP: "PP (Pre-Production)",
   OTHER: "Mẫu khác",
 };
+
+export type VendorGrade = "A" | "B" | "C" | "D";
+
+export interface VendorQualityStat {
+  key: string;
+  name: string;
+  isInternal: boolean;
+  total: number;
+  devFails: number;
+  openDevFails: number;
+  prodTotal: number;
+  plmTotal: number;
+  pass1: number;
+  override1: number;
+  fail1: number;
+  reject1: number;
+  finalFail: number;
+  retest: number;
+  testedCount: number;
+  fpyPct: number;
+  finalFailRatePct: number;
+  retestRatePct: number;
+  avgLeadDays: number | null;
+  score: number;
+  grade: VendorGrade;
+  topCodes: Array<{ code: string; count: number }>;
+  materialTypes: string[];
+  lastDate?: string;
+}
+
+export interface VendorMonthlyTrend {
+  month: number;
+  label: string;
+  devFail: number;
+  prodPass: number;
+  prodFail: number;
+  prodReject: number;
+  prodOverride: number;
+  plmPass: number;
+  plmFail: number;
+  plmReject: number;
+  plmOverride: number;
+}
+
+export interface VendorQualityReport {
+  updatedAt: string;
+  updatedBy: string;
+  sourceFileName: string;
+  year: number;
+  formatDetected: "MULTI_SHEET_2026" | "STANDARD_TEMPLATE";
+  summary: {
+    totalRows: number;
+    devFailRows: number;
+    openDevFails: number;
+    prodRows: number;
+    plmRows: number;
+    externalVendors: number;
+    internalBuckets: number;
+    pass1: number;
+    override1: number;
+    fail1: number;
+    reject1: number;
+    finalFail: number;
+    retestCount: number;
+    overallFpyPct: number;
+    avgLeadDays: number | null;
+    gradeCounts: Record<VendorGrade, number>;
+  };
+  monthlyTrend: VendorMonthlyTrend[];
+  topFailCodes: Array<{ code: string; count: number }>;
+  vendors: VendorQualityStat[];
+}
+
+export interface WeeklyRecurringDefect {
+  key: string;
+  code: string;
+  name: string;
+  severity: DefectSeverity;
+  ticketCount: number;
+  dayCount: number;
+  totalQty: number;
+  dates: string[];
+  styles: string[];
+  workshops: string[];
+  inspectors: string[];
+  status: "CRITICAL_REPEAT" | "WARNING_REPEAT" | "SINGLE";
+  recommendation: string;
+}
+
+export interface WeeklyLabRecurringDefect {
+  code: string;
+  count: number;
+  dayCount: number;
+  brands: string[];
+  vendors: string[];
+  styles: string[];
+}
